@@ -373,7 +373,11 @@
   /* [지점 FC 문의] (관리자만, REQ-KN-06, ADR-025 결정 6, ADR-027 결정 9). 대표 결함별 카드 안에서 FC 한 줄로 묶고
      펼치면 신고 건별로 본다. 업무 상황은 FC의 가장 최근 기록으로 정한다. FC가 적은 설명은 내가 대신 접수한 건만(API 가 걸러 줌). */
   var SITUATION = { BLOCKED: '업무 진행 어려움', NO_REPLY: '회신 없음', NO_WORKAROUND: '임시조치 미확인', RESUMED: '업무 재개',
-    FIELD_FAIL: '추가 지원 필요', FIELD_WAIT: '확인 필요', FIELD_OK: '정상 진행 확인', FIXED: '해결로 처리됨' };
+    FIELD_FAIL: '아직 문제가 발생해요', FIELD_WAIT: '이용 결과 미확인', FIELD_OK: '정상 이용 확인', FIXED: '해결로 처리됨' };
+  /* ADR-032 관리자 FC 중심 목록: 설계사 수로 센다. 미응답(이용 결과 미확인)과 문제 지속(추가 지원 필요)을 나눈다 */
+  var FC_GROUP = { FIELD_FAIL: 'SUPPORT', BLOCKED: 'SUPPORT', FIELD_WAIT: 'CHECK', NO_REPLY: 'CHECK', NO_WORKAROUND: 'CHECK',
+    FIELD_OK: 'OK', RESUMED: 'OTHER', FIXED: 'OTHER' };
+  var FC_GROUP_LABEL = { SUPPORT: '추가 지원 필요', CHECK: '이용 결과 미확인', OK: '정상 이용 확인', OTHER: '업무 재개·해결' };
   var SITUATION_ORDER = ['FIELD_FAIL', 'BLOCKED', 'FIELD_WAIT', 'NO_REPLY', 'NO_WORKAROUND', 'RESUMED', 'FIELD_OK', 'FIXED'];
   function verifiedFix(d) { return !!(d && d.status === 'RESOLVED' && d.verification); }
   /* 회신 없음·확인 전 ≠ 업무 중단(02번 4-1·4-2절) */
@@ -430,6 +434,53 @@
     });
     groups.sort(function (a, b) { return b.urgent - a.urgent || (a.last < b.last ? 1 : -1); });
     return groups;
+  }
+  /* ADR-032: 지금 지원이 필요한 설계사 — FC 한 명 한 줄, 가장 급한 상황 하나로. 요약 숫자는 모두 설계사 수 */
+  function fcSupport(groups, st) {
+    var rank = { FIELD_FAIL: 0, BLOCKED: 1, FIELD_WAIT: 2, NO_REPLY: 3, NO_WORKAROUND: 4, RESUMED: 5, FIELD_OK: 6, FIXED: 7 }, byFc = {}, order = [];
+    groups.forEach(function (g) {
+      g.fcs.forEach(function (fc) {
+        var cur = byFc[fc.id];
+        if (!cur) { order.push(fc.id); byFc[fc.id] = cur = { id: fc.id, name: fc.name, items: [] }; }
+        cur.items.push({ group: g, fc: fc });
+      });
+    });
+    var people = order.map(function (id) {
+      var p = byFc[id];
+      p.items.sort(function (a, b) { return rank[a.fc.situation] - rank[b.fc.situation]; });
+      p.top = p.items[0]; p.situation = p.top.fc.situation; p.kind = FC_GROUP[p.situation] || 'OTHER';
+      return p;
+    }).sort(function (a, b) { return rank[a.situation] - rank[b.situation]; });
+    function count(kind) { return people.filter(function (p) { return p.kind === kind; }).length; }
+    var cells = el('div', { cls: 'kn-fc-sum', role: 'group', 'aria-label': '설계사 수' }, ['SUPPORT', 'CHECK', 'OK'].map(function (k) {
+      return el('div', { cls: 'kn-fc-cell' + (k === 'SUPPORT' && count(k) ? ' is-warn' : ''), 'data-fc-count': k }, [el('span', null, [FC_GROUP_LABEL[k]]), el('b', null, [count(k) + '명'])]);
+    }));
+    function row(p) {
+      var g = p.top.group, d = g.defect, r = p.top.fc.reports[0], sp = r && r.support;
+      var now = T.now(d, r && r.resolution, false, true);
+      var line = el('details', { cls: 'pn-details pq-details kn-fc-row', 'data-fc-row': p.id, 'data-kind': p.kind }, [
+        el('summary', null, [el('span', { cls: 'kn-fc-line' }, [el('b', null, [p.name + ' FC']),
+          ' · ' + ((sp && sp.parentLabel) || (r && r.businessLabel) || g.title) + (SITUATION[p.situation] !== FC_GROUP_LABEL[p.kind] ? ' · ' + SITUATION[p.situation] : '') + ' ',
+          el('span', { cls: 'pn-tag' + (p.kind === 'SUPPORT' ? ' is-warn' : '') }, [FC_GROUP_LABEL[p.kind]])])]),
+        el('div', { cls: 'pq-details-body' }, [rows([
+          ['관련 오류', g.title],
+          ['관련 문의', p.items.map(function (x) { return x.fc.reports.map(function (r2) { return r2.id; }).join(', '); }).join(', ')],
+          ['지금 안내된 대응', now.answer],
+          sp ? ['담당 부서', sp.inboxName + (sp.contact ? ' · 업무용 내선 ' + sp.contact.ext + '(가상)' : '')] : null,
+          sp && sp.assignee ? ['담당자', sp.assignee.name + (sp.assignee.contact ? ' · 업무용 내선 ' + sp.assignee.contact.ext + '(가상)' : '')] : null]),
+          el('div', { cls: 'kn-fc-acts' }, [
+            el('button', { type: 'button', cls: 'pn-btn-2', 'data-kn-error': g.key }, ['오류별로 보기에서 열기']),
+            el('a', { cls: 'pn-btn-2', href: '#role=MANAGER&panel=intake&step=problem' }, ['대신 문의하기'])])])]);
+      return line;
+    }
+    var need = people.filter(function (p) { return p.kind === 'SUPPORT' || p.kind === 'CHECK'; });
+    var rest = people.filter(function (p) { return p.kind === 'OK' || p.kind === 'OTHER'; });
+    var card = el('div', { cls: 'pn-card kn-fc-list', 'data-fc-support': '' }, [el('p', { cls: 'pn-card-title' }, ['지금 지원이 필요한 설계사']),
+      need.length ? el('div', { cls: 'kn-fcs' }, need.map(row)) : el('p', null, ['지금 지원이 필요한 설계사가 없어요.']),
+      rest.length ? el('details', { cls: 'pn-details pq-details', 'data-fc-rest': '' }, [el('summary', null, ['정상 이용·업무 재개 ' + rest.length + '명']),
+        el('div', { cls: 'pq-details-body kn-fcs' }, rest.map(row))]) : null,
+      el('p', { cls: 'kn-meta' }, ['FC마다 가장 급한 상황 하나로 셌어요. 이용 결과 미확인은 오류가 계속된다는 뜻이 아니에요.'])]);
+    return [cells, card];
   }
   /* 맨 위 요약: 먼저 살펴볼 FC (지금 업무를 못 함 / 추가 확인 필요 / 업무 재개). FC마다 가장 급한 상황 하나로 센다 */
   function teamSummary(groups) {
@@ -490,10 +541,12 @@
         el('div', { cls: 'kn-fcs' }, people)]);
     });
     return [el('h3', { tabindex: '-1' }, ['지점 전산 문의 현황']),
-      el('p', { cls: 'pn-lead' }, ['같은 지점 FC의 문의와 내가 대신 접수한 문의예요. FC가 적은 설명과 고객 정보는 보이지 않아요. 알림 확인과 업무 상황은 따로 표시해요.']),
-      cards.length ? teamSummary(groups) : null,
-      cards.length ? el('ul', { cls: 'pn-plain' }, cards)
-        : el('div', { cls: 'pn-card kn-empty' }, [el('p', null, ['지점 FC의 문의가 없어요'])])];
+      el('p', { cls: 'pn-lead' }, ['지원이 필요한 설계사부터 보여요. FC가 적은 설명과 고객 정보는 보이지 않아요.'])]
+      .concat(cards.length ? fcSupport(groups, st) : [], [
+      cards.length ? el('details', { cls: 'pn-details pq-details kn-by-error', 'data-by-error': '', open: !!(st.item && /^D-/.test(st.item)) }, [
+        el('summary', null, ['오류별로 보기 · ' + cards.length + '건']),
+        el('div', { cls: 'pq-details-body' }, [teamSummary(groups), el('ul', { cls: 'pn-plain' }, cards)])])
+        : el('div', { cls: 'pn-card kn-empty' }, [el('p', null, ['지점 FC의 문의가 없어요'])])]);
   }
 
   function diagnosticDetails(diagnostics) {
@@ -725,6 +778,14 @@
       });
     });
     $('known-panel').addEventListener('click', function (e) {
+      // ADR-032: FC 줄에서 그 오류 카드로(오류별로 보기를 펼치고 초점)
+      var toErr = e.target.closest('[data-kn-error]');
+      if (toErr) {
+        var box = document.querySelector('[data-by-error]'), card = box && box.querySelector('.kn-card[data-id="' + toErr.getAttribute('data-kn-error') + '"]');
+        if (box) box.open = true;
+        if (card) { card.scrollIntoView({ block: 'start' }); var t = card.querySelector('.pn-card-title'); if (t) t.focus(); }
+        return;
+      }
       var chip = e.target.closest('[data-info-code]');
       if (chip) {
         var card = chip.closest('.kn-card'), rid = card.getAttribute('data-id'), key = chip.getAttribute('data-info-code');

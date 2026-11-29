@@ -115,3 +115,16 @@
 .kn .kn-handled + .pn-rows { margin-top: 8px; }
 @media (max-width: 480px) { .kn-card > .pn-rows div { display: block; } }
 .kn .kn-sentence { margin: 4px 0 0; font-weight: 700; }
+
+/* ADR-032 관리자 "지원이 필요한 설계사 목록"(0-3): 요약 칸 3개(설계사 수) + FC 한 명 한 줄 */
+.kn-fc-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.kn-fc-cell { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: var(--pn-choice-radius); background: var(--pn-bg); box-shadow: var(--pn-choice-shadow); }
+.kn-fc-cell b { font-size: var(--pn-card-title); }
+.kn-fc-cell.is-warn b { color: var(--pn-warn-ink); }
+.kn-fc-list .kn-fcs { margin-top: 8px; }
+.kn-fc-row + .kn-fc-row { margin-top: 8px; }
+.kn-fc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.kn-fc-acts .pn-btn-2 { min-width: 0; display: inline-flex; align-items: center; text-decoration: none; }
+.kn-by-error { margin-top: 16px; }
+.pn-tag.is-warn { background: var(--pn-warn-bg); color: var(--pn-warn-ink); }
+@media (max-width: 480px) { .kn-fc-sum { grid-template-columns: 1fr; } }

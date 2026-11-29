@@ -160,7 +160,9 @@
           // ADR-027: FC 업무 상황 계산용 코드(대리 접수는 저장할 때 workOutcome·supportNeeded 가 null)
           workaroundState: window.IntakeFacts.clean(r).workaroundState, workOutcome: r.workOutcome || null,
           supportNeeded: window.IntakeFacts.clean(r).supportNeeded,
-          notice: !mine.length ? 'NONE' : isRead(mine[0], state) ? 'READ' : 'UNREAD' };
+          notice: !mine.length ? 'NONE' : isRead(mine[0], state) ? 'READ' : 'UNREAD',
+          // ADR-032: 지원할 FC 목록의 담당 부서·업무 연락처(가상). IT 연락처는 넣지 않는다
+          support: supportView(state, r, currentRoute(state, r)) };
       });
       list.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
       return ok(list);
