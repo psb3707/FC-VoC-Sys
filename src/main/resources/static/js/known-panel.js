@@ -292,7 +292,7 @@
   }
   /* 둘째 줄: 접수번호·날짜, 대신 접수 여부(ADR-025 결정 3) */
   function metaOf(r, me) {
-    var parts = ['접수번호 ' + r.id, fmtDate(r.createdAt) + (r.kind === 'ME_TOO' ? ' 같은 오류 참여' : ' 접수')];
+    var parts = ['문의번호 ' + r.id, fmtDate(r.createdAt) + (r.kind === 'ME_TOO' ? ' 같은 오류 참여' : ' 접수')];
     if (r.reporter && r.submittedBy && r.reporter.id !== r.submittedBy.id) {
       parts.push(me && me.id === r.reporter.id ? r.submittedBy.name + ' 관리자가 대신 접수' : r.reporter.name + ' 대신 접수');
     }
@@ -317,7 +317,7 @@
         el('p', { cls: 'kn-sentence', 'data-fc-sentence': '' }, [T.sentence(r)]),
         el('p', { cls: 'kn-meta' }, [metaOf(r, me)]),
         // ADR-030: 인수 뒤에만 "담당자가 확인했어요". 전달된 문의함(가상)을 함께 보인다
-        el('p', { cls: 'kn-handled' }, ['내 문의 처리 · ', el('b', null, [!d && r.handling && r.handling.code !== 'NEW'
+        !d && r.support ? null : el('p', { cls: 'kn-handled' }, ['내 문의 처리 · ', el('b', null, [!d && r.handling && r.handling.code !== 'NEW'
           ? '담당자가 확인했어요' : T.handled(d, r.kind)]), !d && r.inboxName ? ' · ' + r.inboxName : '']),
         // ADR-031: 담당자 표시 줄(인수 전 대기·인수 뒤 이름과 업무용 내선, 모두 가상). IT 연락처는 넣지 않는다
         !d && r.support ? rows([['담당', whoOf(r.support)]]) : null,
@@ -469,8 +469,8 @@
           sp ? ['담당 부서', sp.inboxName + (sp.contact ? ' · 업무용 내선 ' + sp.contact.ext + '(가상)' : '')] : null,
           sp && sp.assignee ? ['담당자', sp.assignee.name + (sp.assignee.contact ? ' · 업무용 내선 ' + sp.assignee.contact.ext + '(가상)' : '')] : null]),
           el('div', { cls: 'kn-fc-acts' }, [
-            el('button', { type: 'button', cls: 'pn-btn-2', 'data-kn-error': g.key }, ['오류별로 보기에서 열기']),
-            el('a', { cls: 'pn-btn-2', href: '#role=MANAGER&panel=intake&step=problem' }, ['대신 문의하기'])])])]);
+            el('button', { type: 'button', cls: 'pn-btn-2', 'data-kn-error': g.key }, ['문의 보기']),
+            el('a', { cls: 'pn-btn-2', href: '#role=MANAGER' + (st.user ? '&user=' + st.user : '') + '&panel=intake&step=problem' }, ['대신 문의하기'])])])]);
       return line;
     }
     var need = people.filter(function (p) { return p.kind === 'SUPPORT' || p.kind === 'CHECK'; });
@@ -486,7 +486,7 @@
   function teamSummary(groups) {
     // 셋째 값 true: 해당자가 있을 때만 보이는 줄(수정 뒤 현장 확인, ADR-029)
     var lines = [['추가 지원 필요', ['FIELD_FAIL'], true], ['업무를 못 함', ['BLOCKED']],
-      ['추가 확인 필요', ['FIELD_WAIT', 'NO_REPLY', 'NO_WORKAROUND']], ['업무 재개', ['RESUMED']], ['정상 진행 확인', ['FIELD_OK'], true]];
+      ['이용 결과 미확인', ['FIELD_WAIT', 'NO_REPLY', 'NO_WORKAROUND']], ['업무 재개', ['RESUMED']], ['정상 이용 확인', ['FIELD_OK'], true]];   // ADR-032 용어
     var rank = { FIELD_FAIL: 0, BLOCKED: 1, FIELD_WAIT: 2, NO_REPLY: 2, NO_WORKAROUND: 2, RESUMED: 3, FIELD_OK: 4 }, worst = {}, order = [];
     groups.forEach(function (g) {
       g.fcs.forEach(function (fc) {

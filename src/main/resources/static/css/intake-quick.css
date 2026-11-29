@@ -104,3 +104,8 @@
 #intake-panel .pq-receipt { margin-top: 16px; padding-top: 16px; padding-bottom: 16px; }
 #intake-panel .pq-receipt + .pq-contact, #intake-panel .pq-receipt ~ .pq-contact { margin-top: 12px; }
 .pn-steps[hidden] { display: none; }
+#intake-panel .pq-all .pq-details-body > .pn-card { box-shadow: none; border-radius: 0; margin: 0; padding: 16px 0 0; border-top: 1px solid var(--pn-line-soft); }
+#intake-panel .pq-all .pq-details-body > .pn-card + .pn-card { margin-top: 16px; }
+.pn-assist-direct { margin-top: 16px; }
+.pn-assist-direct .pn-btn-2 { min-width: 0; }
+.pn-assist-direct .pn-help { margin-top: 8px; }

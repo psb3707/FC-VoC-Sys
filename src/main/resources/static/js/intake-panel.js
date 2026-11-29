@@ -453,7 +453,11 @@
           assistant.pending ? el('div', { cls: 'pn-assist-thinking', 'aria-hidden': 'true' }, [
             el('span', { cls: 'pn-assist-dots' }, [el('i'), el('i'), el('i')]),
             '공개된 사례를 확인하고 있어요.']) : null,
-          assistant.result ? answerCard(assistant.result) : initial ? questionList : null],
+          assistant.result ? answerCard(assistant.result) : initial ? questionList : null,
+          // ADR-032: 첫 화면의 바로 접수·기존 전화 지원 경로(행동 줄이 길어 예시가 잘리지 않게 본문에 둔다. 전화 시스템 연결은 없음)
+          initial && !assistant.history.length && assistantReturn !== '0' ? el('div', { cls: 'pn-assist-direct' }, [
+            btn('pn-btn-2', '기다리지 않고 접수하기', 'assistant-direct'),
+            supportLine ? el('p', { cls: 'pn-help pn-assist-phone' }, ['급하면 ' + supportLine.label + ' 업무용 내선 ' + supportLine.ext + '(가상)으로 전화해도 돼요.']) : null]) : null],
           !waiting ? turns(true) : [],
           // ADR-027: 결과 카드 뒤에는 결과 질문(임시 방법 결과 또는 업무 진행 어려움) → 담당자 확인용 항목 → 간편 알리기 확인
           [c && !waiting && c.stage === 'resume' ? answerChips('임시 방법 결과', window.IntakeFacts.OUTCOMES, OUTCOME_ANSWER, 'assistant-outcome') : null,
@@ -479,10 +483,7 @@
           c && !waiting && ['done', 'quick'].indexOf(c.stage) < 0 && assistantReturn !== '0' ? btn('pn-btn-2', '기다리지 않고 접수하기', 'assistant-direct') : null,
           c ? null :
             assistant.result && !waiting ? btn('pn-btn', '이 내용으로 문의 접수', 'assistant-handoff') : null,
-          (!c && assistant.pending || initial && !assistant.history.length) && assistantReturn !== '0' ? btn('pn-btn-2', '기다리지 않고 접수하기', 'assistant-direct') : null,
-          // ADR-032: 기존 전화 지원 경로(전화 시스템 연결은 없음)
-          initial && !assistant.history.length && supportLine ? el('p', { cls: 'pn-help pn-assist-phone' },
-            ['급하면 ' + supportLine.label + ' 업무용 내선 ' + supportLine.ext + '(가상)으로 전화해도 돼요.']) : null,
+          !c && assistant.pending && assistantReturn !== '0' ? btn('pn-btn-2', '기다리지 않고 접수하기', 'assistant-direct') : null,
           assistantReturn === '0' ? btn('pn-btn-2', '일반 접수로 돌아가기', 'leave-assistant') : null]
       };
     },

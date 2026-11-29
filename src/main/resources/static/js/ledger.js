@@ -674,7 +674,7 @@
         [forIt ? '실제 동작' : '실제 증상', [c.symptom.text, srcOf(c.symptom.source)]],
         ['업무 영향', c.impact],
         ['발생 환경', [envLine(q), el('span', { cls: 'pn-src' }, [' · 오류가 난 곳(접수한 PC 아님)'])]]])]),
-      addedCard(q), unknownCard(q)]);
+      addedCard(q), unknownCard(q), routeCard(q, viewer(read()))]);   // 디자인 리뷰: 담당·연락은 왼쪽(두 열 높이 맞춤)
     return col;
   }
   /* IT 상단: 무엇을 확인해 달라는 요청인가 */
@@ -711,8 +711,7 @@
       warn || aiNote(), aiCard(r, st),
       el('p', { cls: 'pn-help' }, [icon('i-info'), el('span', null, [ruleOutcome()
         ? '규칙 후보는 업무·증상·발생 조건 코드와 시도한 조치만 비교해요. 같은 원인으로 확정한 것이 아니에요.'
-        : 'AI 후보는 같은 원인으로 확정한 것이 아니에요. 담당자가 비교해 연결해요.'])]),
-      routeCard(q, me)].filter(Boolean));
+        : 'AI 후보는 같은 원인으로 확정한 것이 아니에요. 담당자가 비교해 연결해요.'])])].filter(Boolean));
     function more(key, title, kids) {
       kids = kids.filter(Boolean);
       return kids.length ? el('details', { cls: 'pn-details ld-more', 'data-more': key }, [el('summary', null, [title])].concat(kids)) : null;
@@ -1404,7 +1403,7 @@
         // ADR-032: IT에 그대로 전달되는 내용(다시 적지 않음)
         el('div', { cls: 'pn-card', 'data-consult-preview': '' }, [el('p', { cls: 'pn-card-title' }, ['IT에 전달되는 내용']), rows([
           ['관련 업무', q.core.business], ['실제 증상', q.core.symptom.text], ['업무 영향', q.core.impact],
-          ['확인된 정보', q.facts.filter(function (f) { return f.value !== 'UNKNOWN'; }).map(function (f) { return f.label + ' ' + f.valueLabel; }).join(' · ') || '없음'],
+          ['확인된 정보', q.facts.filter(function (f) { return f.value !== 'UNKNOWN'; }).map(function (f) { return f.label + ': ' + f.valueLabel; }).join(' · ') || '없음'],
           ['미확인 사항', q.unknowns.map(function (u) { return u.label; }).join(', ') || '없음']])]));
     } else if (kind === 'reply') {
       view.push(el('h3', { tabindex: '-1' }, ['협의 결과를 골라 주세요']),
@@ -1552,7 +1551,7 @@
       }
     }
     // 머리 아이콘: 상태 바꾸기 ⇄, 관련 오류 연결 링크, 담당자 대응 체크, ITGS 초안 안내
-    $('ledger-dialog').querySelector('.pn-head use').setAttribute('href', '#' + ({ status: 'i-swap', link: 'i-link', action: 'i-check', itgs: 'i-info' }[kind]));
+    $('ledger-dialog').querySelector('.pn-head use').setAttribute('href', '#' + ({ status: 'i-swap', link: 'i-link', action: 'i-check', itgs: 'i-info', result: 'i-check' }[kind]));
     $('ld-dlg-steps').hidden = kind === 'itgs';   // 한 단계뿐인 초안 보기에는 진행 막대를 두지 않는다
     // 단계 표시줄: 글자("N단계 중 M단계 · 이름")로 뜻을 전하고 막대는 장식
     var total = steps.length;

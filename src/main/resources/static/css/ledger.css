@@ -300,4 +300,11 @@ body.ld-page:has(.pn:not([hidden])) { overflow-y: hidden; }
 .ld-more-wrap { position: relative; }
 .ld-more-menu { position: absolute; bottom: calc(100% + 8px); left: 0; display: flex; flex-direction: column; gap: 8px; min-width: 220px;
   padding: 12px; background: var(--pn-bg); border-radius: var(--pn-btn-radius); box-shadow: var(--pn-dlg-shadow); z-index: 2; }
-.ld-more-menu .pn-btn-2 { width: 100%; justify-content: flex-start; }
+.ld-more-menu .pn-btn-2 { width: 100%; text-align: left; }
+/* 디자인 리뷰 반영: 접힘 안 묶음은 카드 대신 1px 선(0-3 "넓은 상세 아래 접힘 안 묶음"), 카드 안 접기는 그림자 없음 */
+.ld-panel .ld-more > .pn-card { box-shadow: none; border-radius: 0; margin: 0; padding: 16px 24px; border-top: 1px solid var(--pn-line-soft); }
+.ld-panel .ld-more .pn-card .pn-rows { padding: 0; }
+.ld-panel .pn-card .pn-details { box-shadow: none; border: 1px solid var(--pn-line); }
+.ld-panel .ld-col > .pn-card + .pn-help { margin-top: 8px; }
+@media (min-width: 1280px) { .ld-panel.ld-wide .pn-foot .pn-btn { flex: 0 1 360px; margin-left: auto; } }
+@media (min-height: 800px) { .ld-panel .ld-sum { position: sticky; top: 0; z-index: 1; } }

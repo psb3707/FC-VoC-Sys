@@ -509,7 +509,7 @@
       var env = [sub.device, sub.browser].filter(Boolean).join(' · ');
       var card = el('div', { cls: 'pn-card pq-identity' }, [
         el('p', { cls: 'pn-card-title' }, ['자동으로 연결된 정보']),
-        rows([['신고자', r.name + ' · ' + r.roleLabel + ' · 계정 ' + r.id], ['소속', r.branchName],
+        rows([['신고자', [r.name + ' · ' + r.roleLabel + ' · ', el('span', { cls: 'pn-nowrap' }, ['계정 ' + r.id])]], ['소속', r.branchName],
           identity.proxied ? ['접수자', sb.name + ' · ' + sb.roleLabel + ' · 계정 ' + sb.id + ' (대신 접수)'] : null,
           ['접수 시각·화면', ['접수할 때 자동 기록' + (sub.screen ? ' · ' + sub.screen + ' (' + sub.screenCode + ')' : ''), src('자동 확인')]],
           ['접수 환경', env ? [env, src('자동 확인')] : '미확인']]),
