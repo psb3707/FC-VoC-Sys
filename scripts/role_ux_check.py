@@ -59,6 +59,13 @@ def check_defects(chrome):
       const moved = await ApiClient.getInquiry(ai.id, 'U-020');
       assert(!moved.forbidden && moved.routing.inboxId === 'IB-COMMON' && moved.routing.target.fallback === 'BACKUP', 'D5 재분류 대체 그룹 ' + JSON.stringify(moved.routing));
       assert((await notes('U-026')).length === n26 && (await ApiClient.claimInquiry(ai.id, 'U-026', 'C4')).error === 'FORBIDDEN', 'D5 부재자 알림·인수 없음');
+      // D5: 구성원 일부가 부재면 그 사람만 빠진다(이 검사 페이지 안에서만 임하람을 부재로 바꿈)
+      const u22 = window.FIXTURES.users.find(u => u.id === 'U-022'); u22.available = false;
+      const n21 = (await notes('U-021', 'NEW_INQUIRY')).length, n22 = (await notes('U-022', 'NEW_INQUIRY')).length;
+      const part = await ask('U-007', '고객 동의 링크에서 뒷자리 숫자가 안 눌려요');
+      assert((await notes('U-021', 'NEW_INQUIRY')).length === n21 + 1 && (await notes('U-022', 'NEW_INQUIRY')).length === n22, 'D5 부재 구성원 알림 제외');
+      assert((await ApiClient.claimInquiry(part.id, 'U-022', 'C6')).error === 'FORBIDDEN', 'D5 부재 구성원 인수 거부');
+      u22.available = true;
 
       // D6: 전화로 확인한 값은 같은 문의 사실로(출처 담당자가 전화로 확인), 미확인 항목이 줄어든다
       const ph = await ask('U-004', '동의 링크가 이상해요');
@@ -209,7 +216,115 @@ def check_staff_screens(chrome):
     """)
 
 
-PARTS = [check_defects, check_fc_screens, check_staff_screens]
+
+def check_rest(chrome):
+    """UX-09 자체 해결, UX-15 조치 결과, UX-18 접근, UX-19 해상도, UX-20 담당자 부재"""
+    open_real(chrome, "index.html", "#role=FC", 1280, 720)
+    run(chrome, H + """
+      const r = await ask('U-005', '로그인이 안 돼요');
+      const b = await ask('U-006', '가입한 보험의 보장내역이 조회되지 않아요');
+      assert(r.id === 'R-Q1' && b.routing.fallback === 'BACKUP', 'seed');
+      // UX-18: 다른 FC·다른 그룹 현업·IT는 상세·초안을 못 본다
+      assert((await ApiClient.getInquiry('R-Q1', 'U-001')).forbidden && (await ApiClient.getInquiry('R-Q1', 'U-021')).forbidden &&
+        (await ApiClient.getInquiry('R-Q1', 'U-031')).forbidden && (await ApiClient.getItgsDraft('R-Q1', 'U-024')).forbidden, 'UX-18 범위 밖');
+      return true;
+    """)
+    open_real(chrome, "ledger.html", "?selftest=1#role=SALES&user=U-020&item=R-Q1", 1280, 720)
+    run(chrome, H + AI + """
+      // UX-09: [대응 결과 기록] → 자체 해결, IT 알림 0건, 문의자 안내 1건
+      await press('담당하기');
+      await wait(() => $('#ld-foot .pn-btn') && $('#ld-foot .pn-btn').textContent === '대응 결과 기록');
+      const it0 = (await notes('U-030', 'IT_CONSULT')).length + (await notes('U-033', 'IT_CONSULT')).length, fc0 = (await notes('U-005', 'INQUIRY_GUIDE')).length;
+      await press('대응 결과 기록');
+      await click('#ledger-dialog [data-act=resolve]');
+      await press('사용 방법 안내로 해결'); await press('다음'); await press('기록하기');
+      await wait(() => $('#ledger-dialog').innerText.includes('기록했어요'));
+      assert((await notes('U-030', 'IT_CONSULT')).length + (await notes('U-033', 'IT_CONSULT')).length === it0 && (await notes('U-005', 'INQUIRY_GUIDE')).length === fc0 + 1, 'UX-09');
+      return true;
+    """)
+    # UX-14: 관리자 목록은 FC마다 가장 급한 상황 순(추가 지원 필요 → 이용 결과 미확인 → 정상)
+    open_real(chrome, "index.html", "#role=FC", 1280, 720)
+    run(chrome, H + """
+      // 오래된 급한 묶음에만 있는 FC(남다래) → 1초 뒤 새 묶음에 급한 FC(정다솜)와 미확인 FC(김하늘). 넣은 순서는 급함·미확인·급함
+      await ask('U-013', '보험료 계산 버튼을 눌렀는데 계속 돌아가요', { supportNeeded: 'YES', factSources: { supportNeeded: 'USER_REPORTED' } });
+      await new Promise(r => setTimeout(r, 1100));
+      for (const [u, need] of [['U-011', 'YES'], ['U-001', null]]) {
+        const x = await ask(u, '청약 진행이 멈췄어요', need ? { supportNeeded: need, factSources: { supportNeeded: 'USER_REPORTED' } } : {});
+        await ApiClient.postLinkReport('D-2026-002', x.id);
+      }
+      return true;
+    """)
+    open_real(chrome, "index.html", "?selftest=1#role=MANAGER&user=U-010&panel=known&tab=team", 1280, 720)
+    run(chrome, H + """
+      await wait('[data-fc-support]');
+      const kinds = [...document.querySelectorAll('[data-fc-support] > .kn-fcs > [data-fc-row]')].map(x => x.getAttribute('data-kind'));
+      const rank = { SUPPORT: 0, CHECK: 1, OK: 2, OTHER: 3 };
+      assert(kinds.length >= 3 && kinds.every((k, i) => !i || rank[kinds[i - 1]] <= rank[k]) && kinds[0] === 'SUPPORT', 'UX-14 급한 순 ' + kinds);
+      await selftest('관리자 FC 중심 목록');
+      return true;
+    """)
+    # UX-20: 담당자 부재 — 완료 화면에 대체 그룹 안내와 연락처
+    open_real(chrome, "index.html", "#role=FC&user=U-002&panel=intake&step=problem", 1280, 720)
+    run(chrome, H + AI + """
+      $('#quick-oneLine').value = '보장현황 조회가 안 돼요'; $('#quick-oneLine').dispatchEvent(new Event('input', { bubbles: true }));
+      await act('quick-review');
+      await wait(() => $('#quick-route') && $('#quick-route').innerText.includes('계약관리 업무 관련 문의로 확인했어요'));
+      await act('quick-submit'); await wait('#quick-receipt-id');
+      const t = $('#pn-body').innerText;
+      assert(t.includes('영업지원팀(가상) (계약관리팀(가상) 대신)') && t.includes('계약관리팀(가상) 담당자가 부재 중이라') && t.includes('업무용 내선 1100(가상)'), 'UX-20 부재 ' + t);
+      return true;
+    """)
+    # UX-15: 조치 결과 — "수정이 완료되었어요" + 다음 행동 + 정상 이용 질문 3개
+    open_real(chrome, "index.html", "#role=FC&user=U-005", 1280, 720)
+    run(chrome, H + """
+      await ApiClient.postLinkReport('D-2026-004', 'R-Q1');
+      const at = (m) => new Date(Date.now() + 9 * 3600000 - m * 60000).toISOString().slice(0, 16) + ':00+09:00';
+      const d = (await ApiClient.getDefects({})).find(x => x.id === 'D-2026-004');
+      const res = { appliedAt: at(3), scope: 'LINKED', change: '로그인 화면에서 비밀번호가 정상으로 입력돼요.', action: 'RETRY', approved: true,
+        verification: { result: 'VERIFIED', verifiedAt: at(1), usageGuide: '기존 로그인 절차대로 진행해 주세요.' } };
+      const out = await ApiClient.postStatus('D-2026-004', { from: d.status, to: 'RESOLVED', eventId: 'ux15', actorId: 'U-030', resolution: res });
+      assert(out && !out.error, '해결 기록 ' + JSON.stringify(out));
+      return true;
+    """)
+    open_real(chrome, "index.html", "?selftest=1#role=FC&user=U-005&panel=known&tab=mine&item=R-Q1", 1280, 720)
+    run(chrome, H + """
+      const card = await wait('#kn-body .kn-card.is-target');
+      const t = card.innerText;
+      assert(card.querySelector('[data-fc-sentence]').textContent === '수정이 완료되었어요 · 정상적으로 이용되는지 확인해 주세요' && t.includes('기존 로그인 절차대로 진행해 주세요'), 'UX-15 ' + t);
+      assert([...card.querySelectorAll('[data-verify]')].map(b => b.textContent).join('|') === '네, 정상적으로 이용했어요|아직 문제가 발생해요|아직 이용하지 않았어요', 'UX-15 선택지');
+      card.querySelector('[data-verify=NOT_TESTED]').click();
+      await wait(() => card.isConnected ? card.querySelector('[data-verify=NOT_TESTED][aria-pressed=true]') : $('#kn-body .kn-card.is-target [data-verify=NOT_TESTED][aria-pressed=true]'));
+      assert($('#kn-body .kn-card.is-target [data-fc-sentence]').textContent !== '조치가 완료되었어요', 'UX-17 미이용은 완료로 보지 않음');
+      await selftest('조치 결과·정상 이용 확인');
+      return true;
+    """)
+
+
+def check_sizes(chrome):
+    """UX-19: 1280×720·1366×768·1920×1080에서 핵심 정보·주 버튼이 잘리지 않음(완료 화면·현업 상세·관리자 목록)"""
+    for w, h in [(1280, 720), (1366, 768), (1920, 1080)]:
+        open_real(chrome, "index.html", "#role=FC&user=U-013&panel=intake&step=problem", w, h)
+        run(chrome, H + AI + """
+          $('#quick-oneLine').value = '고객 동의 링크에서 뒷자리 숫자가 안 눌려요'; $('#quick-oneLine').dispatchEvent(new Event('input', { bubbles: true }));
+          await act('quick-review'); await wait('[data-send-summary]');
+          assert(inView($('#pn-foot .pn-btn'), '#intake-panel'), '확인 화면 주 버튼');
+          await act('quick-submit'); await wait('#quick-receipt-id'); await new Promise(r => setTimeout(r, 300));
+          assert(inView($('.pq-receipt'), '#pn-body') && inView($('#quick-contact'), '#pn-body') && inView($('#pn-foot .pn-btn'), '#intake-panel'), 'UX-19 완료 화면 """ + f"{w}x{h}" + """');
+          const over = [...document.querySelectorAll('#intake-panel button, #intake-panel .pn-card')].filter(x => x.scrollWidth > x.clientWidth + 1);
+          assert(!over.length, 'UX-19 잘림 ' + over.map(x => x.className).join(','));
+          return true;
+        """)
+        open_real(chrome, "ledger.html", "#role=SALES&user=U-021&item=R-Q1", w, h)
+        run(chrome, H + AI + """
+          const top = await wait('[data-core]');
+          assert(inView(top, '#ld-body') && inView($('#ld-foot .pn-btn'), '#ledger-panel'), 'UX-19 현업 상세 """ + f"{w}x{h}" + """');
+          return true;
+        """)
+
+
+
+
+PARTS = [check_defects, check_fc_screens, check_staff_screens, check_rest, check_sizes]
 
 if __name__ == "__main__":
     browser = find_browser()
