@@ -78,7 +78,7 @@ def measure(chrome, w, h, out):
     r.update(do("""window.__clicks = 0;
       const row = await wait('tr[data-id="R-Q1"]'); row.querySelector('[data-open]').click(); window.__clicks++;
       await wait('[data-core]'); await new Promise(r => setTimeout(r, 400));
-      const facts = [...$('#ld-body').querySelectorAll('h4')].find(x => x.textContent.includes('①'));
+      const facts = $('[data-problem]') || [...$('#ld-body').querySelectorAll('h4')].find(x => x.textContent.includes('①'));   // 수정 뒤: 오류 재현 정보 카드
       return { it_clicks_to_detail: window.__clicks, it_detail_scroll: scrollOf('#ld-body'),
         it_facts_visible: !!facts && visible(facts, '#ld-body'), it_facts_offset: facts ? Math.round(facts.getBoundingClientRect().top - $('#ld-body').getBoundingClientRect().top) : null };"""))
     shot("04-it-detail")

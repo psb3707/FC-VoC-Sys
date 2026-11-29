@@ -103,8 +103,9 @@ def check(chrome):
       $('#ld-search').requestSubmit();
       await click('[data-open="' + id + '"]');
       const facts = await wait('#ld-body [data-report-facts]');
-      const heads = [...document.querySelectorAll('#ld-body h4')].map(h => h.textContent);
-      assert(heads.join('|') === '① 문의자와 발생 환경|② 관련 오류와 기존 조치|③ 추가 확인이 필요한 정보', '신고 패널 세 덩어리 ' + heads.join('|'));
+      for (const d of document.querySelectorAll('#ld-body [data-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: Level 3 접힘
+      const heads = [...document.querySelectorAll('#ld-body .ld-col > h4')].map(h => h.textContent);
+      assert(heads.join('|') === '어떤 문제인가요|어떻게 대응할까요', '문의 상세 두 덩어리(ADR-032) ' + heads.join('|'));
       const text = facts.innerText;
       assert(text.includes('고객 휴대전화 · FC가 알려 줌') && text.includes('뒷자리 입력') && text.includes('키패드가 안 나타남') &&
         text.includes('Android · FC가 알려 줌') && text.includes('앱 안 브라우저') && text.includes('승인된 임시조치 없음 · 공통 오류 기준') &&

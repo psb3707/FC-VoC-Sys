@@ -78,7 +78,9 @@ def check(chrome):
     chrome.send("Page.enable", {}, chrome.session)
     open_page(chrome, "ledger.html", "#role=SALES&user=U-023&tab=unlinked&notify=fail&item=" + report_id)
     evaluate(chrome, """
-      await click('#ld-body details summary');
+      await wait('#ld-body [data-more]');
+      for (const d of document.querySelectorAll('#ld-body [data-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: Level 3 접힘
+      for (const d of document.querySelectorAll('#ld-body [data-more] details')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));
       assert($('#ld-body').innerText.includes('고객 휴대폰'), '연결 전 대장의 진단 보기');
       await act('claim');   // ADR-030: 문의함 담당자가 인수한 뒤 관련 오류 연결
       await act('link-pick');

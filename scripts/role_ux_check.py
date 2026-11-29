@@ -154,7 +154,62 @@ def check_fc_screens(chrome):
     """)
 
 
-PARTS = [check_defects, check_fc_screens]
+
+def check_staff_screens(chrome):
+    """UX-07~11 현업·IT 상세(1366×768)"""
+    open_real(chrome, "index.html", "#role=FC", 1366, 768)
+    run(chrome, H + """
+      const r = await ask('U-013', '고객 휴대폰에서 동의 URL 뒷자리 키패드가 안 떠요', { business: 'CUSTOMER_CONSENT', businessSource: 'ASSISTANT', symptom: 'CANNOT_INPUT',
+        supportNeeded: 'YES', urgent: ['CONSULTING'], conditions: { INPUT_STEP: 'BACK', KEYPAD_SYMPTOM: 'NO_KEYPAD', DEVICE_OS: 'ANDROID' },
+        factSources: { supportNeeded: 'USER_REPORTED', conditions: 'USER_REPORTED' } });
+      assert(r.id === 'R-Q1', r.id); return true;
+    """)
+    open_real(chrome, "ledger.html", "?selftest=1#role=SALES&user=U-021&item=R-Q1", 1366, 768)
+    run(chrome, H + AI + """
+      // UX-07: 넓은 상세 — 고정 요약(제목·업무 영향·상태·문의번호·문의자·담당)이 첫 화면, 두 덩어리, 주 버튼 하나
+      const top = await wait('[data-core]');
+      assert($('#ledger-panel').getBoundingClientRect().width >= 1100 && inView(top, '#ld-body'), 'UX-07 넓은 상세·요약 보임');
+      for (const x of ['상품소개동의', '고객 동의 진행 어려움', '신규', '문의번호 R-Q1', '남다래(가상)', '담당 아직 없음']) assert(top.innerText.includes(x), 'UX-07 ' + x);
+      assert([...document.querySelectorAll('#ld-body .ld-col > h4')].map(h => h.textContent).join('|') === '어떤 문제인가요|어떻게 대응할까요', 'UX-07 두 덩어리');
+      assert(inView($('[data-problem]'), '#ld-body') || $('[data-problem]').getBoundingClientRect().top < $('#ld-body').getBoundingClientRect().bottom, 'UX-07 문제 카드가 첫 화면에서 시작');
+      assert(document.querySelectorAll('#ld-foot .pn-btn').length === 1 && $('#ld-foot .pn-btn').textContent === '담당하기', 'UX-07 주 행동 하나');
+      // UX-08: 후보는 확정이 아니고, 미확인은 따로
+      assert($('#ld-body').innerText.includes('같은 원인으로 확정한 것이 아니에요') && $('[data-unknowns]').innerText.includes('미확인'), 'UX-08');
+      assert(!$('#ld-body [data-more]').open && !$('[data-basis]').open, 'Level 3 접힘');
+      await selftest('현업 넓은 상세(인수 전)');
+      await press('담당하기');
+      await wait(() => $('#ld-foot .pn-btn') && $('#ld-foot .pn-btn').textContent === '대응 결과 기록');
+      assert([...document.querySelectorAll('#ld-foot .pn-btn-2')].filter(b => b.getClientRects().length).map(b => b.textContent).join('|') === '더 보기|추가 정보 요청|IT 협의 요청', 'UX-09 보조 행동');
+      // UX-10: IT 협의 요청 — 한 화면, IT 그룹 자동, 전달 내용 미리보기, 입력 칸 없음
+      await click('[data-handle] [data-act=consult]');
+      const dlg = await wait('[data-consult-preview]');
+      assert($('#ledger-dialog [data-itgroup="ITG-CONSENT"]').getAttribute('aria-pressed') === 'true', 'UX-10 IT 그룹 자동');
+      for (const x of ['상품소개동의', '고객 동의 진행 어려움', '문제가 생긴 입력란 뒷자리 입력', '고객 기기 환경 Android']) assert(dlg.innerText.includes(x), 'UX-10 전달 내용 ' + x);
+      assert(!$('#ledger-dialog').querySelector('input, textarea, select'), 'UX-10 다시 입력할 칸 없음');
+      await selftest('IT 협의 요청 한 화면');
+      await press('원인 확인'); await press('다음'); await press('기록하기');
+      await wait(() => $('#ledger-dialog').innerText.includes('기록했어요'));
+      return true;
+    """)
+    open_real(chrome, "ledger.html", "?selftest=1#role=IT&user=U-030&item=R-Q1", 1366, 768)
+    run(chrome, H + AI + """
+      // UX-11: IT는 같은 요약 컴포넌트·위치 + 현업 협의 요청(목적·현업 확인 사항), 오류 재현 정보(정상/실제 동작)
+      const top = await wait('[data-core]');
+      assert(top.querySelector('h3').textContent === '고객 동의 — 뒷자리 입력 · 키패드가 안 나타남' && top.innerText.includes('문의번호 R-Q1'), 'UX-11 같은 요약');
+      const ask2 = $('[data-consult-request]').innerText;
+      assert(ask2.includes('백나린(가상)') && ask2.includes('원인 확인이 필요해요') && ask2.includes('확인된 임시조치 없음'), 'UX-11 협의 요청 ' + ask2);
+      const pr = $('[data-problem]').innerText;
+      assert(pr.includes('정상 동작') && pr.includes('숫자 키패드가 나타나 입력할 수 있어요') && pr.includes('실제 동작') && pr.includes('오류가 난 곳(접수한 PC 아님)'), 'UX-11 재현 정보');
+      assert($('#ld-foot .pn-btn').textContent === '협의 맡기', 'UX-11 주 행동');
+      await selftest('IT 넓은 상세');
+      await press('협의 맡기');
+      await wait(() => $('#ld-foot .pn-btn') && $('#ld-foot .pn-btn').textContent === '협의 결과 기록');
+      assert([...document.querySelectorAll('#ld-foot .pn-btn-2')].filter(b => b.getClientRects().length).map(b => b.textContent).join('|') === '관련 오류 연결|ITGS 요청 초안', 'UX-11 보조 행동');
+      return true;
+    """)
+
+
+PARTS = [check_defects, check_fc_screens, check_staff_screens]
 
 if __name__ == "__main__":
     browser = find_browser()

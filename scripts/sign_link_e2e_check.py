@@ -112,6 +112,7 @@ def check(chrome):
       $('#ld-search').requestSubmit();
       await click('[data-open="' + id + '"]');
       const facts = await wait('#ld-body [data-report-facts]');
+      for (const d of document.querySelectorAll('#ld-body [data-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: Level 3 접힘
       const text = facts.innerText;
       assert(text.includes('고객 휴대전화 · FC가 알려 줌') && text.includes('초대장 발송 이력') && text.includes('있음 · FC가 알려 줌') &&
         text.includes('고객 상담 중') && text.includes('알림톡 대신 문자로') && text.includes('진행했어요'), 'IT가 보는 발생 조건·업무 재개');

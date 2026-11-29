@@ -50,7 +50,9 @@ def ledger_panel(chrome, report_id, expect):
       await fill('#ld-q', id);
       $('#ld-search').requestSubmit();
       await click('[data-open="' + id + '"]');
-      const who = (await wait('#ld-body [data-report-reporter]')).innerText;
+      await wait('#ld-body [data-report-reporter]');
+      for (const d of document.querySelectorAll('#ld-body [data-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: Level 3 접힘
+      const who = $('#ld-body [data-report-reporter]').innerText;
       const facts = $('#ld-body [data-report-facts]').innerText, trace = $('#ld-body [data-report-trace]').innerText;
       const expect = """ + expect + """;
       expect.who.forEach(t => assert(who.includes(t), '신고자 정보: ' + t + ' / ' + who));
@@ -59,8 +61,7 @@ def ledger_panel(chrome, report_id, expect):
       assert(trace.includes('시스템 로그') && trace.includes('연계 전') && trace.includes('업무 요청 ID') && trace.includes('오류 코드\\n미확인') &&
         trace.includes('실제 로그를 조회하거나 분석한 결과가 아니에요'), '로그 추적 단서: 연계 전, 가짜 로그 없음');
       (expect.trace || []).forEach(t => assert(trace.includes(t), '로그 추적 단서: ' + t + ' / ' + trace));
-      const heads = [...document.querySelectorAll('#ld-body h4')].map(h => h.textContent);
-      assert(heads[0] === '① 문의자와 발생 환경', '문의자 정보가 ① 맨 위');
+      assert($('#ld-body [data-more=reporter] [data-report-reporter]'), '문의자 정보는 [문의자와 발생 환경 상세](ADR-032 Level 3)');
       await selftest('대장 신고자·진단 정보');
     """)
 
