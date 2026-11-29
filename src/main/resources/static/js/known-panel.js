@@ -27,7 +27,8 @@
     FIELD_FAIL: '수정 뒤에도 문제가 있어요' };
   var FOLLOWUP_CHIPS = ['ADD', 'RECURRED', 'URGENT'];   // "아직 안 돼요"는 업무 재개 회신에서 남긴다(ADR-025)
   var RESUME = { RESUMED: '진행했어요', STILL: '아직 안 돼요' };
-  var VERIFY = [['CONFIRMED_OK', '정상 진행했어요'], ['STILL_FAIL', '아직 문제가 있어요'], ['NOT_TESTED', '아직 확인하지 못했어요']];   // ADR-029
+  // ADR-030 결정 7·ADR-032 문구(코드는 그대로)
+  var VERIFY = [['CONFIRMED_OK', '네, 정상적으로 이용했어요'], ['STILL_FAIL', '아직 문제가 발생해요'], ['NOT_TESTED', '아직 이용하지 않았어요']];   // ADR-029
   var NOTICE_STATE = { READ: '알림 확인함', UNREAD: '알림 아직 안 봄', NONE: '받은 알림 없음' };
   var URGENCY = { CONSULTING: '고객 상담 중', BLOCKED: '청약 진행 불가', DEADLINE: '오늘 처리 마감' };
 
@@ -193,11 +194,11 @@
     }
     var target = d.verifyTarget || '화면';
     var said = !answer ? '알림을 읽은 것만으로는 확인으로 남지 않아요.'
-      : answer.result === 'CONFIRMED_OK' ? fmtWhen(answer.at) + ' · 정상 진행으로 남겼어요.'
+      : answer.result === 'CONFIRMED_OK' ? fmtWhen(answer.at) + ' · 정상 이용으로 남겼어요.'
       : answer.result === 'STILL_FAIL' ? fmtWhen(answer.at) + ' · 문제가 있다고 남겼어요. IT가 확인해요. 어떤 상황인지 더 남겨 주세요.'
-      : fmtWhen(answer.at) + ' · 확인 전으로 남겼어요. 확인한 뒤 다시 골라 주세요.';
+      : fmtWhen(answer.at) + ' · 아직 이용하지 않음으로 남겼어요. 이용한 뒤 다시 골라 주세요.';
     return el('div', { cls: 'kn-resume kn-verify', 'data-verify-event': d.resolutionEventId }, [
-      el('p', { cls: 'nt-q' }, ['수정된 ' + target + eul(target) + ' 정상적으로 이용할 수 있나요?']),
+      el('p', { cls: 'nt-q' }, ['수정된 ' + target + eul(target) + ' 정상적으로 이용하셨나요?']),
       el('ul', { cls: 'pn-chips', 'aria-label': '수정 뒤 현장 확인' }, VERIFY.map(function (v) {
         return el('li', null, [el('button', { type: 'button', cls: 'pn-chip', 'data-verify': v[0],
           'aria-pressed': String(!!answer && answer.result === v[0]) }, [v[1]])]);
@@ -312,6 +313,8 @@
       return el('li', { cls: 'pn-card kn-card' + (st.item === r.id ? ' is-target' : ''), 'data-id': r.id }, [
         el('div', { cls: 'kn-card-head' }, [el('p', { cls: 'pn-card-title', tabindex: '-1' }, [titleOf(r)]),
           el('span', { cls: 'pn-tag' }, [!d && r.handling && r.handling.label ? r.handling.label : T.tag(d)])]),
+        // ADR-032: 지금 상태를 한 문장으로(02번 4-3절 매핑)
+        el('p', { cls: 'kn-sentence', 'data-fc-sentence': '' }, [T.sentence(r)]),
         el('p', { cls: 'kn-meta' }, [metaOf(r, me)]),
         // ADR-030: 인수 뒤에만 "담당자가 확인했어요". 전달된 문의함(가상)을 함께 보인다
         el('p', { cls: 'kn-handled' }, ['내 문의 처리 · ', el('b', null, [!d && r.handling && r.handling.code !== 'NEW'

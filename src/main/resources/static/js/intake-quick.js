@@ -374,17 +374,21 @@
       var canAi = st.mode === 'B' && !form.source;
       return {
         body: [
-          el('h3', { tabindex: '-1' }, ['확인하고 보내기']),
+          el('h3', { tabindex: '-1' }, ['이렇게 전달할게요']),
           proxyNotice(),
-          el('div', { cls: 'pn-card pq-summary' }, [routeLine(), rows([
-            form.business ? ['고른 업무', businessLabel(form.business)] : null, ['한 줄 설명', form.oneLine],
+          // ADR-032: 신원을 확인하지 못하면 요약보다 먼저 보이고 접수를 막는다(ADR-028 유지)
+          identity && !identityOk() ? identityCard() : null,
+          sendSummary(),
+          // Level 2·3: 전달되는 전체 정보. 펼치면 지금까지와 같은 카드·고칠 수 있는 칸이 모두 있다
+          details('all', '전체 접수 정보 확인', [rows([
+            // ADR-032 D4: 업무의 출처를 그대로 보인다(FC가 고름 / AI 문의에서 확인)
+            form.business ? [form.businessFrom === 'ASSISTANT' ? 'AI 문의에서 확인한 업무' : '고른 업무', businessLabel(form.business)] : null,
             form.detail ? ['상세 설명', form.detail] : null,
-            form.attemptedWorkaround ? ['시도한 임시 방법', '「' + form.attemptedWorkaround + '」'] : null,
             form.symptom || form.draftFields ? ['대표 증상', ui.labelOf(symptoms, form.symptom) || '미확인'] : null,
             form.extraSymptoms.length ? ['추가 증상', form.extraSymptoms.map(function (code) { return ui.labelOf(symptoms, code); }).join(', ')] : null,
             form.urgent.length ? ['우선 확인 요청', options.urgency.filter(function (pair) { return form.urgent.includes(pair[0]); })
-              .map(function (pair) { return pair[1]; }).join(' · ')] : null])]),
-          identityCard(),
+              .map(function (pair) { return pair[1]; }).join(' · ')] : null]),
+          identity && identityOk() ? identityCard() : identity ? null : identityCard(),
           factsCard(),
           incidentCard(),
           form.draftFields ? details('draft', 'AI 접수 초안 확인·수정', [
@@ -428,15 +432,51 @@
             ], false),
             canAi ? aiSection() : null,
             st.mode === 'B' ? select('finalType', '문의 유형 (선택)', types, '담당자가 확인해 주세요') : null
-          ]),
+          ])], expanded.all || invalid === 'screen', 'pq-all'),
           invalid === 'screen' ? null : errorText()
         ],
-        foot: [btn('pn-btn-2', '이전', 'quick-back', { disabled: busy }),
-          btn('pn-btn', busy ? '접수 중…' : ai && ai.state === 'waiting' ? '기다리지 않고 접수하기' : '접수하기',
+        foot: [btn('pn-btn-2', '내용 수정하기', 'quick-back', { disabled: busy }),
+          btn('pn-btn', busy ? '접수 중…' : ai && ai.state === 'waiting' ? '기다리지 않고 문의 접수하기' : '문의 접수하기',
             'quick-submit', { disabled: busy || !identityOk() })]
       };
     }
     function proxied() { return !!form.onBehalf && form.onBehalf !== actor; }
+    /* ---- ADR-032 "이렇게 전달할게요" 요약 카드: 관련 업무·오류 상황·업무 영향·확인된 발생 환경 + 자동 정리 두 줄 ---- */
+    function taskOf() {
+      var code = routing && routing.businessCode || form.business, r = routeTable.find(function (x) { return x.code === code; });
+      return r && r.code !== 'ETC' ? r.task : '업무';
+    }
+    function impactText() {
+      var out = [];
+      if (form.supportNeeded === 'YES' || form.urgent.includes('BLOCKED')) out.push(taskOf() + ' 진행 어려움');
+      if (form.urgent.includes('CONSULTING')) out.push('고객 상담 중');
+      if (form.urgent.includes('DEADLINE')) out.push('오늘 처리 마감');
+      if (!out.length && form.supportNeeded === 'NO') out.push('기다릴 수 있음');
+      return out.length ? out.join(' · ') : '미확인';
+    }
+    function envText() {
+      var cond = form.conditions || {}, ev = (diagnostics && diagnostics.incident) || {}, parts = [];
+      if (form.device && form.device !== 'UNKNOWN') parts.push(facts.deviceLabel(form.device));
+      else if (ev.device) parts.push(ev.device);
+      ['DEVICE_OS', 'URL_PATH'].forEach(function (k) { if (cond[k] && cond[k] !== 'UNKNOWN') parts.push(facts.conditionLabel(k, cond[k])); });
+      if (form.screen) parts.push(form.screen); else if (ev.screen) parts.push(ev.screen);
+      return parts.length ? parts.join(' · ') : '미확인';
+    }
+    function sendSummary() {
+      var r = identity && identityOk() ? identity.reporter : null, told = 0;
+      if (form.origin === 'ASSISTANT') told = Object.keys(form.conditions || {}).length + (form.device ? 1 : 0) + (form.supportNeeded ? 1 : 0) + (form.workOutcome ? 1 : 0);
+      var auto = el('ul', { cls: 'pq-auto' }, [
+        r ? el('li', null, [ui.icon ? ui.icon('i-check') : null, r.name + ' · ' + r.roleLabel + ' · ' + r.branchName + ' 자동 연결']) : null,
+        told ? el('li', null, [ui.icon ? ui.icon('i-check') : null, '대화에서 확인한 정보 ' + told + '개 자동 정리']) : null]);
+      var card = el('div', { cls: 'pn-card pq-summary' }, [routeLine(), rows([
+        ['오류 상황', form.oneLine],
+        ['업무 영향', impactText()],
+        ['발생 환경', envText()],
+        form.attemptedWorkaround ? ['시도한 임시 방법', '「' + form.attemptedWorkaround + '」'] : null]),
+        auto.childNodes.length ? auto : null]);
+      card.setAttribute('data-send-summary', '');
+      return card;
+    }
     /* ---- ADR-031 업무 확인 줄·분류 질문. FC에게는 쉬운 결과만 보이고 근거·코드는 담당자 화면에 둔다 ---- */
     function routeLine() {
       if (!routing) return el('p', { cls: 'pq-route', id: 'quick-route', role: 'status' }, ['관련 업무를 확인하고 있어요.']);
@@ -586,55 +626,58 @@
       var d = catalog.find(function (item) { return item.id === (receipt.guideId || receipt.defectId); });
       var proxied = receipt.reporterId && receipt.submittedById && receipt.reporterId !== receipt.submittedById;
       var fc = proxied ? ui.userName(receipt.reporterId) : '';
-      // ADR-031: 어떤 업무로 접수됐는지·어디에 전달됐는지·급하면 어디에 연락하는지. 접수만으로 담당자가 정해졌다고 쓰지 않는다
+      // ADR-031·032: 접수됨 / 어느 업무의 어느 담당 부서로 / 급하면 어디에. 접수만으로 담당자가 정해졌다고 쓰지 않는다
       var rt = !receipt.duplicate && receipt.kind !== 'ME_TOO' ? receipt.routing : null;
-      var sent = rt ? (rt.confirmed && rt.parentLabel ? rt.parentLabel + ' 업무 담당 부서에 전달했어요.'
-        : '담당자가 업무를 확인할 수 있게 ' + rt.inboxName + '에 전달했어요.') : null;
+      var sent = rt ? (rt.confirmed && rt.parentLabel ? rt.parentLabel + ' 업무 담당 부서에 전달했어요.' : '담당자가 관련 업무를 확인하고 있어요.') : null;
+      var usable = d && d.workaround && d.workaround !== receipt.attemptedWorkaround;   // 승인된 임시조치 = 지금 업무를 이어갈 방법
+      var more = [   // Level 2: 접수에 함께 남긴 것
+        rt ? null : ['현재 상태', receipt.kind === 'ME_TOO' ? '같은 오류를 겪었다고 알렸어요' : '접수 완료 · 담당자 확인 전'],
+        rt && rt.businessLabel && rt.businessLabel !== rt.parentLabel ? ['세부 업무', rt.businessLabel] : null,
+        // 확인 화면 안내 상자와 같은 이름 칸(ADR-025)
+        proxied ? ['불편을 겪는 사람', fc + ' (FC) · 접수 사실을 ' + fc + ' 님에게 알렸어요'] : null,
+        proxied ? ['접수하는 사람', '나 (대신 접수)'] : null,
+        proxied ? ['안내받는 사람', fc + ' 님과 나 · 처리 경과를 함께 받아요'] : null,
+        receipt.urgent && receipt.urgent.length ? ['우선 확인 요청', '긴급 사정을 함께 남겼어요'] : null,
+        receipt.attemptedWorkaround ? ['시도한 임시 방법', '「' + receipt.attemptedWorkaround + '」'] : null,
+        receipt.duplicate ? ['이미 알린 접수', '이 오류로 알린 접수가 이미 있어서 새로 만들지 않았어요'] : null,
+        receipt.workOutcome ? ['업무 재개', facts.outcomeLabel(receipt.workOutcome) +
+          (receipt.resumptionSaved ? ' · 접수에 기록했어요' : receipt.resumptionFailed ? ' · 아직 기록하지 못했어요' : '')] : null,
+        receipt.workaroundState === 'NONE' ? ['임시조치', '승인된 임시조치 없음'] : null,
+        receipt.supportNeeded ? ['업무 상황', facts.supportLabel(receipt.supportNeeded)] : null,
+        proxied && receipt.origin === 'ASSISTANT' ? ['업무 재개', 'FC 본인이 내 문의에서 답해요'] : null,
+        receipt.hasAttachment ? ['화면 첨부', '확인한 이미지 1장'] : null,
+        receipt.aiDraft ? ['AI 접수 초안', '확인하고 수정한 내용으로 접수했어요'] : null,
+        rt ? null : receipt.department ? ['담당 창구', receipt.department] : null,
+        ['연락', receipt.contact === 'PHONE' ? '전화 희망' +
+          (receipt.contactTime ? ' · ' + options.time.find(function (pair) { return pair[0] === receipt.contactTime; })[1] : '') : 'SFA 내 문의']
+      ].filter(Boolean);
+      var idLine = el('div', { cls: 'pq-id-line' }, [
+        el('p', { cls: 'pn-card-title', id: 'quick-receipt-id', tabindex: '-1' }, ['문의번호 ', receipt.id]),
+        btn('pn-btn-2', '복사', 'quick-copy', { 'aria-label': '문의번호 복사' })]);
       return {
         body: [
-          el('div', { cls: 'pn-success' }, [
+          // ADR-032: 1280×720에서도 핵심 정보와 연락처가 스크롤 없이 보이게 머리를 한 줄로
+          el('div', { cls: 'pn-success' + (rt ? ' pq-done-head' : '') }, [
             ui.successMark(),
-            el('h3', { tabindex: '-1' }, [receipt.duplicate ? '이미 이 오류로 알린 접수가 있어요' :
-              receipt.kind === 'ME_TOO' ? '같은 오류 참여가 기록됐어요' : '문의가 접수되었어요'])]),
-          sent ? el('p', { cls: 'pq-sent', id: 'quick-sent' }, [sent]) : null,
-          el('div', { cls: 'pn-card pq-actions' }, [
-            el('p', { cls: 'pn-card-title', id: 'quick-receipt-id', tabindex: '-1' }, ['문의번호 ', receipt.id]),
-            btn('pn-btn-2', '문의번호 복사', 'quick-copy'),
-            el('p', { role: 'status', id: 'quick-copy-status' }),
-            rows([
-              rt ? ['관련 업무', rt.parentLabel || '확인 중'] : null,
-              rt ? ['세부 업무', rt.businessLabel || '확인 중'] : null,
-              rt ? ['담당 부서', rt.inboxName + (rt.fallback === 'BACKUP' && rt.groupName ? ' (' + rt.groupName + ' 대신)' : '')] : null,
-              rt ? ['처리 상태', '담당자 확인 대기 중'] :
-                ['현재 상태', receipt.kind === 'ME_TOO' ? '같은 오류를 겪었다고 알렸어요' : '접수 완료 · 담당자 확인 전'],
-              // 확인 화면 안내 상자와 같은 이름 칸(ADR-025)
-              proxied ? ['불편을 겪는 사람', fc + ' (FC) · 접수 사실을 ' + fc + ' 님에게 알렸어요'] : null,
-              proxied ? ['접수하는 사람', '나 (대신 접수)'] : null,
-              proxied ? ['안내받는 사람', fc + ' 님과 나 · 처리 경과를 함께 받아요'] : null,
-              receipt.urgent && receipt.urgent.length ? ['우선 확인 요청', '긴급 사정을 함께 남겼어요'] : null,
-              receipt.attemptedWorkaround ? ['시도한 임시 방법', '「' + receipt.attemptedWorkaround + '」'] : null,
-              receipt.duplicate ? ['이미 알린 접수', '이 오류로 알린 접수가 이미 있어서 새로 만들지 않았어요'] : null,
-              receipt.workOutcome ? ['업무 재개', facts.outcomeLabel(receipt.workOutcome) +
-                (receipt.resumptionSaved ? ' · 접수에 기록했어요' : receipt.resumptionFailed ? ' · 아직 기록하지 못했어요' : '')] : null,
-              receipt.workaroundState === 'NONE' ? ['임시조치', '승인된 임시조치 없음'] : null,
-              receipt.supportNeeded ? ['업무 상황', facts.supportLabel(receipt.supportNeeded)] : null,
-              proxied && receipt.origin === 'ASSISTANT' ? ['업무 재개', 'FC 본인이 내 문의에서 답해요'] : null,
-              receipt.hasAttachment ? ['화면 첨부', '확인한 이미지 1장'] : null,
-              receipt.aiDraft ? ['AI 접수 초안', '확인하고 수정한 내용으로 접수했어요'] : null,
-              // ADR-030·031: 규칙 분류로 전달된 담당 그룹(가상)은 위 줄에. 없으면 기존 담당 창구 표시
-              rt ? null : receipt.department ? ['담당 창구', receipt.department] : null,
-              ['연락', receipt.contact === 'PHONE' ? '전화 희망' +
-                (receipt.contactTime ? ' · ' + options.time.find(function (pair) { return pair[0] === receipt.contactTime; })[1] : '') : 'SFA 내 문의'],
-              ['다음 안내', '담당자가 확인하면 알림과 내 문의로 알려 드려요. 다음 안내 일정은 아직 정해지지 않았어요.']
-            ])]),
+            el('div', null, [el('h3', { tabindex: '-1' }, [receipt.duplicate ? '이미 이 오류로 알린 접수가 있어요' :
+              receipt.kind === 'ME_TOO' ? '같은 오류 참여가 기록됐어요' : '문의가 접수되었어요']),
+              sent ? el('p', { cls: 'pq-sent', id: 'quick-sent' }, [sent]) : null])]),
+          usable ? guide(d) : null,
+          el('div', { cls: 'pn-card pq-actions pq-receipt' }, [idLine, el('p', { role: 'status', id: 'quick-copy-status' }),
+            rt ? rows([['관련 업무', rt.parentLabel || '확인 중'],
+              ['담당 부서', rt.inboxName + (rt.fallback === 'BACKUP' && rt.groupName ? ' (' + rt.groupName + ' 대신)' : '')],
+              ['처리 상태', '담당자 확인 대기 중']]) : rows(more.slice(0, 1))]),
           receipt.resumptionFailed ? el('div', { cls: 'pn-card pq-actions', id: 'quick-resume-failed' }, [
             el('p', null, ['접수는 됐어요. 업무 재개 회신만 아직 기록하지 못했어요.']),
             btn('pn-btn-2', busy ? '기록 중…' : '다시 기록하기', 'quick-resume-retry', { disabled: busy })]) : null,
-          rt ? window.SupportContact(ui, rt, 'quick-contact') : null,
-          d && d.workaround !== receipt.attemptedWorkaround ? guide(d) : null
+          rt ? window.SupportContact(ui, rt, 'quick-contact', { title: '긴급한 지원이 필요하신가요?',
+            help: '문의번호를 알려주시면 담당자가 접수 내용을 확인할 수 있어요.' }) : null,
+          rt ? el('p', { cls: 'pq-next' }, ['담당자의 주요 조치 결과를 알려드릴게요.']) : null,
+          (rt ? more : more.slice(1)).length ? details('receipt-more', '접수 내용 더 보기', [rows(rt ? more : more.slice(1))], false, 'pq-more') : null,
+          !usable && d && !rt ? guide(d) : null
         ],
-        foot: rt ? [btn('pn-btn-2', '닫기', 'quick-done-close'), btn('pn-btn-2', '업무 지원 연락처', 'quick-contact'),
-          btn('pn-btn', '내 문의 및 처리 경과', 'quick-mine')] : [btn('pn-btn', '내 문의 및 처리 경과', 'quick-mine')]
+        foot: rt ? [btn('pn-btn-2', '내 문의 및 처리 경과 보기', 'quick-mine'), btn('pn-btn', '확인', 'quick-done-close')]
+          : [btn('pn-btn', '내 문의 및 처리 경과', 'quick-mine')]
       };
     }
     function view(st) {

@@ -139,7 +139,7 @@
     if (!d) return STAGE_TEXT[(r && r.handling && r.handling.code) || 'NEW'] || STAGE_TEXT.NEW;
     if (d.status === 'RESOLVED' && d.verification) {
       var v = r.fieldVerification;
-      return v && v.result === 'CONFIRMED_OK' ? '조치가 완료되었어요' : '정상적으로 이용되는지 확인해 주세요';
+      return v && v.result === 'CONFIRMED_OK' ? '조치가 완료되었어요' : '수정이 완료되었어요 · 정상적으로 이용되는지 확인해 주세요';
     }
     if (d.status === 'RESOLVED') return '해결로 처리됐어요';
     if (d.status === 'WONT_FIX') return '이 오류는 수정하지 않기로 했어요';
@@ -167,14 +167,15 @@
     return s;
   }
   function ext(contact) { return contact ? '업무용 내선 ' + contact.ext + '(가상)' : '등록된 연락처 없음'; }
-  window.SupportContact = function (ui, info, id) {
+  window.SupportContact = function (ui, info, id, opt) {
     if (!info) return null;
+    opt = opt || {};
     var lines = [el('p', null, [info.inboxName + ' · ' + ext(info.contact)])];
     if (info.fallback === 'BACKUP' && info.groupName) lines.push(el('p', null, [info.groupName + ' 담당자가 부재 중이라 ' + info.inboxName + '이 대신 받아요.']));
     if (info.assignee) lines.push(el('p', { cls: 'pq-contact-who' }, ['담당자 ' + info.assignee.name + ' · ' + ext(info.assignee.contact)]));
-    lines.push(el('p', { cls: 'pn-help' }, ['긴급한 경우 문의번호를 전달해 주세요. 담당자가 접수 내용을 확인하고 지원할 수 있어요.']));
+    lines.push(el('p', { cls: 'pn-help' }, [opt.help || '긴급한 경우 문의번호를 전달해 주세요. 담당자가 접수 내용을 확인하고 지원할 수 있어요.']));
     return el('div', { cls: 'pn-note pq-contact', id: id, tabindex: '-1', role: 'region', 'aria-label': '업무 지원 연락처' },
-      [icon('i-call'), el('div', null, [el('b', null, [(info.parentLabel || '전산 문의') + ' 업무 지원'])].concat(lines))]);
+      [icon('i-call'), el('div', null, [el('b', null, [opt.title || (info.parentLabel || '전산 문의') + ' 업무 지원'])].concat(lines))]);
   };
 })();
 

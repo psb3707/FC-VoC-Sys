@@ -80,12 +80,27 @@
 .pq-phone { margin-top: 16px; }
 .pq-phone > .pn-chip { min-width: 0; }
 .pq-open .pn-rows { padding: 0; margin-top: 8px; }
-/* 디자인 리뷰 반영: 완료 화면 행동 줄 3개 — 주 버튼은 한 줄 전체, 보조 둘은 그 위에 나란히 */
-#intake-panel .pn-foot:has([data-act="quick-done-close"]) { flex-wrap: wrap; }
-#intake-panel .pn-foot:has([data-act="quick-done-close"]) .pn-btn { flex: 1 0 100%; }
-#intake-panel .pn-foot:has([data-act="quick-done-close"]) .pn-btn-2 { flex: 1 1 0; min-width: 0; }
 .pq-contact { scroll-margin-bottom: 24px; }
 #intake-panel .pq-open .pn-help { margin: 8px 0 0; }
 @media (max-width: 480px) {
   .pq-open .pn-rows dt { flex-basis: 72px; }
 }
+
+/* ADR-032 전달 요약 카드·완료 화면 */
+.pq-auto { list-style: none; margin: 16px 0 0; padding: 16px 0 0; border-top: 1px solid var(--pn-line-soft); color: var(--pn-sub); }
+.pq-auto li { display: flex; gap: 8px; align-items: flex-start; }
+.pq-auto li + li { margin-top: 4px; }
+.pq-auto svg { width: 20px; height: 20px; margin-top: 4px; flex: none; color: var(--pn-accent); }
+.pq-id-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pq-id-line .pn-card-title { margin: 0; }
+.pq-id-line .pn-btn-2 { min-width: 0; padding: 0 20px; }
+#intake-panel .pq-receipt .pn-rows { padding: 0; margin-top: 8px; }
+#intake-panel .pq-next { margin: 12px 0 0; color: var(--pn-sub); }
+#intake-panel .pq-done-head { flex-direction: row; align-items: center; text-align: left; gap: 16px; }
+#intake-panel .pq-done-head .pn-success-mark { width: 48px; height: 48px; flex: none; }
+#intake-panel .pq-done-head .pn-success-mark svg { width: 24px; height: 24px; }
+#intake-panel .pq-done-head h3 { margin: 0; }
+#intake-panel .pq-done-head .pq-sent { margin: 4px 0 0; text-align: left; }
+#intake-panel .pq-receipt { margin-top: 16px; padding-top: 16px; padding-bottom: 16px; }
+#intake-panel .pq-receipt + .pq-contact, #intake-panel .pq-receipt ~ .pq-contact { margin-top: 12px; }
+.pn-steps[hidden] { display: none; }

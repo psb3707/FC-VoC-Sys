@@ -58,7 +58,7 @@
       oneLine: '주민번호 ○○○○○○-○○○○○○○ 로 찾았는데 안 나와요', answers: {} }
   };
 
-  var meta = null, ctx = null, known = [], users = [], suggestions = [];
+  var meta = null, ctx = null, known = [], users = [], suggestions = [], supportLine = null;
   var assistant = null, assistantReturn = 'problem', quick;
   var form, res, lastStep = null, opener = null, booted = false, lastKeys = null;
 
@@ -365,7 +365,10 @@
     var compact = quick.isStep(st.step);
     var q = compact ? quick.steps : seqOf(st), i = q.indexOf(st.step);
     var end = st.step === 'receipt' ? '접수 완료' : END_TITLE[st.step];
-    var label = compact ? (st.step === 'problem' ? '문제 알리기' : '확인하고 보내기') : STEP_TITLE[st.step];
+    var label = compact ? (st.step === 'problem' ? '문제 알리기' : '이렇게 전달할게요') : STEP_TITLE[st.step];
+    // ADR-032: 빠른 접수 완료 화면은 진행 막대를 숨겨 핵심 정보·연락처를 첫 화면에 둔다
+    var bar = $('pn-steps-text') && $('pn-steps-text').closest('.pn-steps');
+    if (bar) bar.hidden = compact && st.step === 'receipt';
     var text = $('pn-steps-text');
     text.innerHTML = '';
     if (end) {
@@ -416,9 +419,10 @@
     },
     assistant: function () {
       var waiting = assistant.pending || assistant.streamStarted !== null;
-      var questionList = el('ul', { cls: 'pn-chips pn-assist-suggestions', 'aria-label': '추천 질문' },
+      // ADR-032: 오류 문의 예시 3개(고르지 않아도 됨). 사용법 예시(0번)는 보이지 않고 번호는 그대로 둔다
+      var questionList = el('ul', { cls: 'pn-chips pn-assist-suggestions', 'aria-label': '문의 예시' },
         suggestions.map(function (q, i) {
-          return el('li', { style: '--pn-enter-index: ' + (i + 3) }, [btn('pn-chip', q, 'ask-suggestion', {
+          return i === 0 && suggestions.length > 3 ? null : el('li', { style: '--pn-enter-index: ' + (i + 3) }, [btn('pn-chip', q, 'ask-suggestion', {
             'data-index': i, 'data-fk': 'suggestion:' + i
           })]);
         }));
@@ -433,8 +437,9 @@
       }
       return {
         body: [el('p', { cls: 'pn-assist-label' }, ['전산 접수 AI']),
-          initial && !assistant.history.length ? el('h3', { tabindex: '-1' }, ['무엇이 궁금하세요?']) : null,
-          initial && !assistant.history.length ? el('p', { cls: 'pn-lead' }, ['사용 방법, 오류 증상, 이미 접수된 오류의 처리 상황을 물어보세요.']) : null,
+          initial && !assistant.history.length ? el('h3', { tabindex: '-1' }, ['어떤 문제가 발생했나요?']) : null,
+          initial && !assistant.history.length ? el('p', { cls: 'pn-lead' }, ['평소처럼 상황을 설명해 주세요. 필요한 정보는 함께 확인할게요.']) : null,
+          initial && !assistant.history.length ? el('p', { cls: 'pn-help pn-assist-examples' }, ['예시 · 고르지 않고 바로 적어도 돼요']) : null,
           assistant.history.length ? el('div', { cls: 'pn-assist-history', role: 'group', 'aria-label': '앞의 대화' },
             assistant.history.flatMap(function (h) {
               return [el('p', { cls: 'pn-assist-question' }, ['내 질문 · ', h.question])].concat(h.turns.map(function (t) {
@@ -460,7 +465,7 @@
           el('form', { cls: 'pn-assist-compose', id: 'pn-assist-form', hidden: !!(c && c.stage === 'quick') }, [
             el('input', { cls: 'pn-input', id: 'pn-assist-text', type: 'text', maxlength: '100', required: true,
               autocomplete: 'off', 'aria-label': '전산 문의 질문', 'aria-describedby': 'pn-assist-help',
-              'data-fk': 'assistant-text', value: assistant.text, placeholder: '궁금한 점을 적어 주세요',
+              'data-fk': 'assistant-text', value: assistant.text, placeholder: '어떤 상황인지 적어 주세요',
               'aria-invalid': assistant.error ? 'true' : null, readonly: waiting }),
             el('button', { cls: (assistant.result || c) && !waiting ? 'pn-btn-2' : 'pn-btn',
               type: 'submit', disabled: waiting }, ['보내기'])]),
@@ -471,10 +476,13 @@
           c && !waiting && c.stage === 'done' && canQuick() ? btn('pn-btn-2', '같은 오류로 간편 알리기', 'assistant-quick') : null,
           c && !waiting && c.stage === 'quick' ? btn('pn-btn', c.saving ? '알리는 중…' : '같은 오류로 알리기', 'assistant-quick-confirm', { disabled: c.saving }) : null,
           c && !waiting && c.stage === 'quick' ? btn('pn-btn-2', '돌아가기', 'assistant-quick-back', { disabled: c.saving }) : null,
-          c && !waiting && ['done', 'quick'].indexOf(c.stage) < 0 && assistantReturn !== '0' ? btn('pn-btn-2', '기다리지 않고 접수', 'assistant-direct') : null,
+          c && !waiting && ['done', 'quick'].indexOf(c.stage) < 0 && assistantReturn !== '0' ? btn('pn-btn-2', '기다리지 않고 접수하기', 'assistant-direct') : null,
           c ? null :
             assistant.result && !waiting ? btn('pn-btn', '이 내용으로 문의 접수', 'assistant-handoff') : null,
-          !c && assistant.pending && assistantReturn !== '0' ? btn('pn-btn-2', '기다리지 않고 접수', 'assistant-direct') : null,
+          (!c && assistant.pending || initial && !assistant.history.length) && assistantReturn !== '0' ? btn('pn-btn-2', '기다리지 않고 접수하기', 'assistant-direct') : null,
+          // ADR-032: 기존 전화 지원 경로(전화 시스템 연결은 없음)
+          initial && !assistant.history.length && supportLine ? el('p', { cls: 'pn-help pn-assist-phone' },
+            ['급하면 ' + supportLine.label + ' 업무용 내선 ' + supportLine.ext + '(가상)으로 전화해도 돼요.']) : null,
           assistantReturn === '0' ? btn('pn-btn-2', '일반 접수로 돌아가기', 'leave-assistant') : null]
       };
     },
@@ -796,7 +804,7 @@
   function revealConsult(session) {
     var c = session.consult, workaround = c.result.defect && c.result.defect.workaround;
     session.turns.push({ who: 'ai', text: workaround ? '알려주신 증상과 비슷한 사례가 있어요. 지금 해볼 방법을 안내해 드릴게요.'
-      : '알려주신 증상과 비슷한 사례가 있어요. 아직 확인된 임시조치는 없어요.' });
+      : '비슷한 오류가 현재 확인 중이에요. 아직 확인된 해결 방법은 없어서 담당자에게 상황을 전달할게요.' });   // ADR-032 문구(접수는 FC가 누른다)
     c.revealed = true;
     if (c.result.resumeQuestion) {
       c.stage = 'resume';
@@ -1040,6 +1048,7 @@
         });
       case 'assistant-direct':
         var original = assistant.question || assistant.text;
+        if (!original && !assistant.consult) { assistant = null; return quick.handoff(st, '', {}); }   // 첫 화면: 바로 일반 접수
         if (assistant.consult && usesQuickForm(st)) return quick.handoff(st, original, assistant.consult.result, false, consultHandoff(assistant));
         assistant = null;
         return quick.handoff(st, original, {});
@@ -1159,10 +1168,14 @@
   }
 
   window.SFA_READY = (window.SFA_READY || Promise.resolve()).then(function () {
-    return Promise.all([A.getMetaForm(), A.getAutoContext(), A.getKnownErrors('MAIN', ''), A.getUsers(), A.getIntakeQuestions(), A.getQuickIntakeCatalog(), A.getQuickIntakeMeta()]);
+    return Promise.all([A.getMetaForm(), A.getAutoContext(), A.getKnownErrors('MAIN', ''), A.getUsers(), A.getIntakeQuestions(), A.getQuickIntakeCatalog(), A.getQuickIntakeMeta(),
+      A.getInquiryMeta()]);
   }).then(function (r) {
     meta = r[0]; ctx = r[1]; known = r[2] || []; users = r[3] || []; suggestions = r[4];
-    quick = window.createQuickIntake({ el: el, btn: btn, note: note, rows: rows, labelOf: labelOf, successMark: successMark,
+    // ADR-032: AI 문의 첫 화면의 기존 전화 지원 경로(공통 업무 지원 = 영업지원팀(가상) 대표 연락처)
+    var common = ((r[7] || {}).inboxes || []).filter(function (b) { return b.id === 'IB-COMMON'; })[0];
+    supportLine = common && common.contact ? common.contact : null;
+    quick = window.createQuickIntake({ el: el, btn: btn, note: note, rows: rows, labelOf: labelOf, successMark: successMark, icon: icon,
       fmtWhen: fmtWhen, fmtDate: fmtDate, user: proxyUser, read: read, go: go, paint: paint, close: close, copy: window.SfaCopy,
       userName: function (id) { var u = users.filter(function (x) { return x.id === id; })[0]; return u ? u.name : ''; } },
       { meta: meta, catalog: r[5], options: r[6] });
