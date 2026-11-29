@@ -236,7 +236,9 @@
     getReportAttachment: function (reportId, userId) {
       var agent = (F.users || []).find(function (user) { return user.id === userId; });
       var state = store.read();
-      if (!agent || !['SALES', 'IT'].includes(agent.role) || state.cancelled[reportId] ||
+      var report = ledgerReports(state).find(function (r) { return r.id === reportId; });
+      // ADR-032 D3: 문의 상세와 같은 범위만(화면에서 접었다고 권한이 생기지 않는다)
+      if (!agent || !['SALES', 'IT'].includes(agent.role) || state.cancelled[reportId] || !report || !canView(agent, report, state) ||
           !state.reports.some(function (r) { return r.id === reportId && r.hasAttachment; })) return ok(null);
       return ok(state.attachments[reportId] || null);
     },
@@ -273,10 +275,11 @@
           // ADR-031: 문장 규칙은 이 순간 페이지 안에서만 돈다. 저장하는 것은 업무·근거 코드뿐(원문 없음, ADR-021)
           var routed = routeForRequest(req);
           var business = req.business || (routed.confirmed ? routed.businessCode : 'ETC');
+          var source = !req.business ? 'RULE' : req.businessSource === 'ASSISTANT' ? 'ASSISTANT' : 'FC';   // ADR-032 D4
           var report = {
             id: 'R-Q' + state.nextReport++, kind: 'FULL', reporterId: req.reporterId, submittedById: req.submittedById,
             createdAt: nowKst(), defectId: null, defect: null, title: req.oneLine, maskedText: req.oneLine,
-            detail: req.detail, business: business, businessSource: req.business ? 'FC' : 'RULE', classifyHints: routed.hints,
+            detail: req.detail, business: business, businessSource: source, classifyHints: routed.hints,
             viaPhone: req.viaPhone === true && !own,   // ADR-031 결정 8: 전화로 먼저 문의받아 관리자가 대신 접수
             symptom: req.symptom, extraSymptoms: req.extraSymptoms,
             finalType: req.finalType, urgent: req.urgent, customerScope: req.customerScope,
@@ -648,8 +651,8 @@
       if (!me) return ok([]);
       var state = store.read();
       // ADR-031 결정 5: 내 IT 담당 그룹의 협의와 내가 맡은 협의만
-      return ok(ledgerReports(state).filter(function (r) { return lastAction(state, r.id, 'IT_CONSULT') && itInScope(me, r, state); }).map(function (r) {
-        var c = lastAction(state, r.id, 'IT_CONSULT'), reply = lastAction(state, r.id, 'IT_REPLY'), route = currentRoute(state, r);
+      return ok(ledgerReports(state).filter(function (r) { return currentConsult(state, r.id) && itInScope(me, r, state); }).map(function (r) {
+        var c = currentConsult(state, r.id), reply = lastAction(state, r.id, 'IT_REPLY'), route = currentRoute(state, r);
         var holder = itClaimOf(state, r.id), group = itGroupOf(consultGroup(state, r, c));
         return { id: r.id, title: titleOf(r), businessLabel: parentLabel(route.parentCode, r.business), impact: impactOf(r, route),
           requestedBy: userBrief(c.actorId), questions: labels(BR.consultQuestions, c.codes), at: c.at,
@@ -710,7 +713,7 @@
         var r = ledgerReports(state).find(function (x) { return x.id === reportId; });
         var me = staffUser(userId, 'SALES');
         if (!r) return null;
-        if (!me || !inMyInbox(me, r, state)) return { error: 'FORBIDDEN' };
+        if (!me || !inMyInbox(me, r, state) || me.active === false || me.available === false) return { error: 'FORBIDDEN' };
         var cur = assigneeOf(state, reportId);
         if (cur && cur.assigneeId === userId) return { assigned: true, duplicate: true, assigneeId: userId, at: cur.at };
         if (cur) return { error: 'ALREADY_ASSIGNED', assignee: userBrief(cur.assigneeId) };
@@ -746,15 +749,22 @@
         var entry = { id: reportId + ':A' + (list.length + 1), type: act.type, codes: (act.codes || []).slice(0, 6),
           guideDefectId: act.type === 'GUIDE' ? act.guideDefectId : null, inboxId: act.type === 'REROUTE' ? act.inboxId : null,
           itGroupId: act.type === 'IT_CONSULT' ? act.itGroupId || defaultItGroup(state, r) : null,
+          answers: act.type === 'PHONE' ? phoneAnswers(act.answers) : null,
           actorId: userId, at: at, requestId: act.requestId || null };
         var recipients = actionRecipients(state, r, act);
         var summary = actionSummary(state, r, act);
         list.push(entry);
         if (act.type === 'REROUTE') {
           var routes = state.routes[reportId] = routesOf(state, r).slice();
-          var target = (BR.routes || []).find(function (x) { return x.inboxId === act.inboxId; });
-          routes.push({ seq: routes.length + 1, inboxId: act.inboxId, parentCode: target ? target.parentCode : null,
-            businessCode: r.business || null, basis: [], method: 'STAFF', reasonCode: entry.codes[0], actorId: userId, at: at });
+          // ADR-032 D1·D5: 새 그룹의 대표 세부 업무로 업무 코드를 맞추고, 받을 사람이 없으면 대체 그룹 규칙
+          var inGroup = (BR.routes || []).filter(function (x) { return x.active && x.inboxId === act.inboxId; });
+          var prev = businessOf(state, r);
+          var target = inGroup.find(function (x) { return x.code === prev; }) || inGroup[0] || null;
+          var dest = canReceive(act.inboxId) || ['TRIAGE', 'UNCLASSIFIED'].indexOf((inboxOf(act.inboxId) || {}).kind) >= 0 ? { inboxId: act.inboxId, fallback: null }
+            : { inboxId: (inboxOf(act.inboxId) || {}).backupInboxId && canReceive(inboxOf(act.inboxId).backupInboxId) ? inboxOf(act.inboxId).backupInboxId : 'IB-TRIAGE', fallback: 'BACKUP' };
+          routes.push({ seq: routes.length + 1, inboxId: dest.inboxId, parentCode: target ? target.parentCode : null,
+            businessCode: target ? target.code : null, basis: [], method: 'STAFF', reasonCode: entry.codes[0], actorId: userId, at: at,
+            target: { inboxId: dest.inboxId, fallback: dest.fallback, groupInboxId: act.inboxId } });
           (state.assign[reportId] = state.assign[reportId] || []).push({ assigneeId: null, at: at, requestId: null });
           newInquiryNotices(state, r, routes[routes.length - 1]);
         } else {
@@ -886,7 +896,7 @@
     return {
       id: report.id, requestId: requestId, kind: report.kind, reporterId: report.reporterId, submittedById: report.submittedById,
       createdAt: report.createdAt, defectId: null, title: (category ? category.label : '전산') + ' 오류 접수',
-      business: category ? category.code : 'ETC', businessSource: report.businessSource === 'RULE' ? 'RULE' : 'FC', viaPhone: report.viaPhone === true,
+      business: category ? category.code : 'ETC', businessSource: ['RULE', 'ASSISTANT'].indexOf(report.businessSource) >= 0 ? report.businessSource : 'FC', viaPhone: report.viaPhone === true,
       classifyHints: cleanHints(report.classifyHints), symptom: symptoms.includes(report.symptom) ? report.symptom : '',
       extraSymptoms: (report.extraSymptoms || []).filter(function (code) { return symptoms.includes(code); }),
       finalType: ['DEFECT', 'USAGE', 'IMPROVEMENT', 'UNCLASSIFIED'].includes(report.finalType) ? report.finalType : 'UNCLASSIFIED',
@@ -1441,7 +1451,8 @@
   function classify(r) {
     var hints = r.classifyHints || {}, basis = [], primary = [];
     var chosen = r.business && r.business !== 'ETC' && r.businessSource !== 'RULE' ? routeOf(r.business) : null;
-    if (chosen && !chosen.screenOnly) { primary.push({ kind: 'BUSINESS', route: chosen }); basis.push({ kind: 'BUSINESS', code: chosen.code }); }
+    var chosenKind = r.businessSource === 'ASSISTANT' ? 'ASSISTANT' : 'BUSINESS';   // ADR-032 D4: AI 문의에서 확인한 업무는 FC가 고른 업무와 따로
+    if (chosen && !chosen.screenOnly) { primary.push({ kind: 'BUSINESS', route: chosen }); basis.push({ kind: chosenKind, code: chosen.code }); }
     var screen = ((r.diagnostics || {}).incident || {}).screenCode;
     var byScreen = screen && (BR.routes || []).find(function (x) { return x.active && (x.screenIds || []).indexOf(screen) >= 0; });
     if (byScreen) { primary.push({ kind: 'SCREEN', route: byScreen }); basis.push({ kind: 'SCREEN', code: screen }); }
@@ -1500,25 +1511,35 @@
     return g ? g.id : 'ITG-COMMON';
   }
   function defaultItGroup(state, r) {
-    var route = currentRoute(state, r), child = routeOf(route.businessCode) || routeOf(r.business);
+    var child = routeOf(businessOf(state, r));
     return itGroupForArea(child && child.itArea);
+  }
+  /* ADR-032 D1: 지금 경로의 세부 업무. 담당자가 재분류한 경로는 그 경로의 업무만 쓴다(예전 r.business 로 돌아가지 않음) */
+  function bizOf(r, route) { return route && (route.method === 'STAFF' || route.businessCode) ? route.businessCode || null : r.business; }
+  function businessOf(state, r) {
+    var route = currentRoute(state, r);
+    return route.method === 'STAFF' || route.businessCode ? route.businessCode || null : r.business;
+  }
+  /* ADR-032 D2: 지금 협의 = 마지막 재분류 뒤의 마지막 IT 협의 요청. 재분류 전 협의는 끝난 것으로 본다 */
+  function currentConsult(state, id) {
+    return activeActions(state, id).filter(function (a) { return a.type === 'IT_CONSULT'; }).pop() || null;
   }
   function consultGroup(state, r, consult) { return consult.itGroupId || defaultItGroup(state, r); }
   /* 지금 협의(마지막 IT 협의 요청 뒤)의 IT 인수 */
   function itClaimOf(state, id) {
-    var list = state.actions[id] || [], from = -1;
+    var list = activeActions(state, id), from = -1;
     list.forEach(function (a, i) { if (a.type === 'IT_CONSULT') from = i; });
     if (from < 0) return null;
     return list.slice(from + 1).find(function (a) { return a.type === 'IT_CLAIM'; }) || null;
   }
   function itInScope(me, r, state) {
-    var consult = lastAction(state, r.id, 'IT_CONSULT');
+    var consult = currentConsult(state, r.id);
     if (!consult) return false;
     var holder = itClaimOf(state, r.id);
     return (me.itGroupIds || []).indexOf(consultGroup(state, r, consult)) >= 0 || !!(holder && holder.actorId === me.id);
   }
   function itInfo(state, r) {
-    var consult = lastAction(state, r.id, 'IT_CONSULT'), groupId = consult ? consultGroup(state, r, consult) : defaultItGroup(state, r);
+    var consult = currentConsult(state, r.id), groupId = consult ? consultGroup(state, r, consult) : defaultItGroup(state, r);
     var group = itGroupOf(groupId), holder = consult && itClaimOf(state, r.id), u = holder && (F.users || []).find(function (x) { return x.id === holder.actorId; });
     return { consulted: !!consult, groupId: groupId, groupName: group ? group.name : '', groupContact: contactOf(group),
       claimant: holder ? userBrief(holder.actorId) : null, claimantContact: u && u.active !== false ? contactOf({ contact: Object.assign({ label: u.name }, u.contact) }) : null,
@@ -1533,6 +1554,15 @@
       fallback: view.fallback, groupName: view.groupName, contact: view.contact,
       assignee: u ? { name: u.name, contact: u.active !== false ? contactOf({ contact: Object.assign({ label: u.name }, u.contact) }) : null, at: cur.at } : null,
       itConsulting: h.code === 'IT_CONSULT' || h.code === 'IT_REPLIED' };
+  }
+  function phoneAnswers(raw) {
+    var out = {}, n = 0;
+    Object.keys(raw || {}).forEach(function (key) {
+      var c = window.IntakeFacts.CONDITIONS[key];
+      if (!(BR.infoItems || {})[key] || !c || n >= 6) return;
+      if (c.values.some(function (v) { return (v.code || v[0]) === raw[key]; })) { out[key] = raw[key]; n++; }
+    });
+    return Object.keys(out).length ? out : null;
   }
   var HINT_CUES = ['NAME', 'PAIR'];
   function cleanHints(h) {
@@ -1550,7 +1580,7 @@
   function routeForRequest(req) {
     var words = [req.text, req.oneLine, req.detail].filter(function (x) { return typeof x === 'string'; }).join(' ').slice(0, 600);
     var hints = cleanHints({ text: classifyText(words), answer: req.businessAnswer, questionId: req.businessQuestionId });
-    var probe = { business: req.business || '', businessSource: req.business ? 'FC' : 'RULE', classifyHints: hints, kind: 'FULL',
+    var probe = { business: req.business || '', businessSource: !req.business ? 'RULE' : req.businessSource === 'ASSISTANT' ? 'ASSISTANT' : 'FC', classifyHints: hints, kind: 'FULL',
       guideId: req.guideId || null, suggestedDefectId: req.suggestedDefectId || null,
       diagnostics: req.diagnosticMode === 'mobile' ? collectDiagnostics('mobile', nowKst()) : null };
     var route = classify(probe);
@@ -1568,7 +1598,7 @@
       question: route.question || null, needs: route.needs || [], basis: (route.basis || []).map(basisView),
       fallback: target.fallback || null, groupName: group ? group.name : null, contact: contactOf(box) };
   }
-  var BASIS_LABEL = { BUSINESS: 'FC가 고른 업무', ANSWER: 'FC 확인 응답', SCREEN: '오류가 난 화면', TEXT: '문의 문장 규칙', HISTORY: '기존 오류 이력' };
+  var BASIS_LABEL = { ASSISTANT: 'AI 문의에서 확인한 업무', BUSINESS: 'FC가 고른 업무', ANSWER: 'FC 확인 응답', SCREEN: '오류가 난 화면', TEXT: '문의 문장 규칙', HISTORY: '기존 오류 이력' };
   function basisView(b) {
     var route = routeOf(b.code), text = route ? route.label : b.code;
     if (b.kind === 'TEXT') text = (route ? route.label : '') + ' · "' + (b.terms || []).join('" + "') + '"' + (b.typo ? ' (비슷한 표기 포함)' : '');
@@ -1584,6 +1614,8 @@
     var list = state.assign[id] || [], last = list[list.length - 1];
     return last && last.assigneeId ? last : null;
   }
+  /* ADR-032 D5: 신규 문의 알림·인수는 사용 중이고 지금 인수할 수 있는 구성원만 */
+  function readyMembersOf(inboxId) { return membersOf(inboxId).filter(function (u) { return u.active !== false && u.available !== false; }); }
   function membersOf(inboxId) {
     return (F.users || []).filter(function (u) { return u.role === 'SALES' && (u.inboxIds || []).indexOf(inboxId) >= 0; });
   }
@@ -1633,7 +1665,7 @@
   }
   /* 업무 영향: FC가 알려 준 업무 진행 어려움·긴급 사정에서만 만든다 */
   function impactOf(r, route) {
-    var task = (routeOf(r.business) || routeOf(route && route.businessCode) || {}).task || '업무';
+    var task = (routeOf(bizOf(r, route)) || routeOf(r.business) || {}).task || '업무';
     var urgent = r.urgent || [];
     if (r.supportNeeded === 'YES' || urgent.indexOf('BLOCKED') >= 0) return task + ' 진행 어려움';
     if (urgent.indexOf('CONSULTING') >= 0) return '고객 상담 중';
@@ -1689,6 +1721,14 @@
     var incident = (r.diagnostics || {}).incident || {};
     if (incident.screen) facts.push({ key: 'SCREEN', label: '오류가 난 화면', value: incident.screenCode, valueLabel: incident.screen, source: 'DEMO_CONTEXT' });
     if (incident.errorCode) facts.push({ key: 'ERROR_CODE', label: '오류 코드', value: incident.errorCode, valueLabel: incident.errorCode, source: 'DEMO_CONTEXT' });
+    // ADR-032 D6: 담당자가 전화로 확인한 값도 같은 문의 사실로(출처 PHONE_CONFIRMED)
+    activeActions(state, r.id).forEach(function (a) {
+      if (a.type !== 'PHONE' || !a.answers) return;
+      Object.keys(a.answers).forEach(function (key) {
+        facts.push({ key: key, label: C[key].label, value: a.answers[key], valueLabel: window.IntakeFacts.conditionLabel(key, a.answers[key]),
+          source: 'PHONE_CONFIRMED', at: a.at });
+      });
+    });
     (state.infoReplies[r.id] || []).forEach(function (reply) {
       Object.keys(reply.answers).forEach(function (key) {
         facts.push({ key: key, label: C[key].label, value: reply.answers[key], valueLabel: window.IntakeFacts.conditionLabel(key, reply.answers[key]),
@@ -1698,7 +1738,7 @@
     return facts;
   }
   function unknownsOf(r, route, facts) {
-    var needs = (routeOf(r.business) || routeOf(route.businessCode) || routeOf('ETC') || {}).needs || [];
+    var needs = (routeOf(bizOf(r, route)) || routeOf(r.business) || routeOf('ETC') || {}).needs || [];
     return needs.filter(function (key) {
       var known = facts.filter(function (f) { return f.key === key; });
       return !known.length || known[known.length - 1].value === 'UNKNOWN';
@@ -1711,7 +1751,7 @@
   }
   function coreOf(r, route, facts) {
     function last(key) { var list = facts.filter(function (f) { return f.key === key && f.value !== 'UNKNOWN'; }); return list[list.length - 1]; }
-    var step = last('INPUT_STEP'), keypad = last('KEYPAD_SYMPTOM'), child = routeOf(r.business);
+    var step = last('INPUT_STEP'), keypad = last('KEYPAD_SYMPTOM'), child = routeOf(bizOf(r, route)) || routeOf(r.business);
     return { title: titleOf(r),
       business: parentLabel(route.parentCode, r.business) + (child && child.code !== 'ETC' && child.label !== parentLabel(route.parentCode, r.business) ? ' · ' + child.label : ''),
       step: step ? { text: step.valueLabel, source: step.source } : null,
@@ -1733,7 +1773,7 @@
     var routes = routesOf(state, r), route = routes[routes.length - 1], facts = factsOf(r, state), cur = assigneeOf(state, r.id);
     var x = withReporter(r);
     var staff = viewer.role === 'SALES' || viewer.role === 'IT';
-    var consulted = (state.actions[r.id] || []).some(function (a) { return a.type === 'IT_CONSULT'; });
+    var consulted = !!currentConsult(state, r.id);
     return {
       id: r.id, report: { id: r.id, maskedText: r.maskedText || null, title: titleOf(r), business: r.business, symptom: r.symptom, viaPhone: !!r.viaPhone,
         kind: r.kind, createdAt: r.createdAt, defectId: r.defectId || null },
@@ -1761,7 +1801,7 @@
     var cur = assigneeOf(state, r.id), codes = (act.codes || []);
     function within(pairs) { return codes.length && codes.every(function (c) { return (pairs || []).some(function (p) { return p[0] === c; }); }); }
     if (type === 'IT_CLAIM' || type === 'IT_REPLY') {
-      var consult = lastAction(state, r.id, 'IT_CONSULT');
+      var consult = currentConsult(state, r.id);
       if (me.role !== 'IT' || !consult || (me.itGroupIds || []).indexOf(consultGroup(state, r, consult)) < 0) return 'FORBIDDEN';
       var holder = itClaimOf(state, r.id);
       if (type === 'IT_CLAIM') return holder && holder.actorId !== userId ? 'ALREADY_ASSIGNED' : null;
@@ -1789,7 +1829,7 @@
   /* 받는 사람(02번 4-3절): 문의자(+ 다른 대리 접수자) 또는 IT. 재분류는 새 문의함 담당자 */
   function actionRecipients(state, r, act) {
     var kind = { INFO_REQUEST: 'INFO_REQUEST', GUIDE: 'INQUIRY_GUIDE', SELF_RESOLVED: 'INQUIRY_GUIDE', IT_CONSULT: 'IT_CONSULT' }[act.type];
-    if (act.type === 'REROUTE') return membersOf(act.inboxId).map(function (u) { return { user: userBrief(u.id), kind: 'NEW_INQUIRY', audience: 'STAFF' }; });
+    if (act.type === 'REROUTE') return readyMembersOf(act.inboxId).map(function (u) { return { user: userBrief(u.id), kind: 'NEW_INQUIRY', audience: 'STAFF' }; });
     // ADR-031 결정 5: 그 협의의 IT 담당 그룹 구성원에게만
     if (kind === 'IT_CONSULT') return itMembers(act.itGroupId || defaultItGroup(state, r))
       .map(function (u) { return { user: userBrief(u.id), kind: kind, audience: 'STAFF' }; });
@@ -1820,7 +1860,7 @@
       headline: titleOf(r), line: '업무 영향: ' + impactOf(r, route), action: '문의 확인' };
   }
   function newInquiryNotices(state, r, route) {
-    membersOf(route.inboxId).forEach(function (u) {
+    readyMembersOf(route.inboxId).forEach(function (u) {
       var id = 'N-I-' + r.id + '-' + route.seq + '-' + u.id;
       if (state.notices.some(function (n) { return n.id === id; })) return;
       var summary = newInquirySummary(r, route);
@@ -1833,7 +1873,7 @@
     return (L.reports || []).filter(function (r) { return !r.defectId && !state.links[r.id] && !(state.routes[r.id] || []).length; })
       .flatMap(function (r) {
         var route = Object.assign({ seq: 1, at: r.createdAt }, classify(r));
-        return membersOf(route.inboxId).filter(function (u) { return u.unlinkedSeenAt && Date.parse(r.createdAt) > Date.parse(u.unlinkedSeenAt); })
+        return readyMembersOf(route.inboxId).filter(function (u) { return u.unlinkedSeenAt && Date.parse(r.createdAt) > Date.parse(u.unlinkedSeenAt); })
           .map(function (u) {
             var summary = newInquirySummary(r, route);
             return { id: 'N-I-' + r.id + '-1-' + u.id, kind: 'NEW_INQUIRY', audience: 'STAFF', reportId: r.id, defectId: null, historyId: null,

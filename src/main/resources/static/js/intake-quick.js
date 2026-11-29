@@ -28,7 +28,7 @@
         finalType: 'UNCLASSIFIED', onBehalf: '', condition: '', source: '', attemptedWorkaround: '', attachment: '', draftFields: null, draftSource: '',
         // ADR-026: AI 문의 상담에서 넘어온 코드와 출처. ADR-027: 조건은 시나리오별 키, 임시조치 상태·추가 지원 필요
         origin: '', conditions: {}, workaroundState: '', workOutcome: '', supportNeeded: '', suggestedDefectId: '', factSources: {},
-        consultNote: '', businessAnswer: '', businessQuestionId: '', viaPhone: false };   // ADR-031: 분류 질문의 답(세부 업무 코드 또는 UNKNOWN)
+        consultNote: '', businessAnswer: '', businessQuestionId: '', viaPhone: false, businessFrom: '' };   // businessFrom: ASSISTANT = AI 문의가 정한 업무(ADR-032 D4)   // ADR-031: 분류 질문의 답(세부 업무 코드 또는 UNKNOWN)
       receipt = diagnostics = identity = routing = openList = null;
       confirming = busy = wide = restored = false;
       error = invalid = '';
@@ -164,6 +164,7 @@
           error = '상세 설명이 길어서 AI 질문을 옮기지 못했어요. 작성하신 내용은 그대로 있어요.';
         }
       }
+      if (!form.business && answer.business) form.businessFrom = 'ASSISTANT';
       form.business = form.business || answer.business || '';
       form.symptom = form.symptom || answer.symptom || '';
       invalidateAi();
@@ -356,6 +357,7 @@
             stage.questions = result.questions;
             form.draftFields = result.fields;
             form.draftSource = form.oneLine;
+            if (!form.business && result.business) form.businessFrom = 'ASSISTANT';
             form.business = form.business || result.business || '';
           }
           ui.paint(st);
@@ -686,7 +688,7 @@
         guideId: match ? match.id : form.suggestedDefectId || null,
         attemptedWorkaround: form.attemptedWorkaround, diagnosticMode: st.diagnostics,
         businessAnswer: form.businessAnswer || null, businessQuestionId: form.businessQuestionId || null,
-        viaPhone: proxied() && !!form.viaPhone,
+        viaPhone: proxied() && !!form.viaPhone, businessSource: form.businessFrom === 'ASSISTANT' ? 'ASSISTANT' : 'FC',
         diagnosticCapturedAt: diagnostics && diagnostics.capturedAt, aiDraft: form.draftFields,
         origin: form.origin || 'FORM', conditions: form.conditions, workaroundState: form.workaroundState || null,
         workOutcome: proxied() ? null : form.workOutcome || null, supportNeeded: proxied() ? null : form.supportNeeded || null,
@@ -956,7 +958,7 @@
         if (target.value) form.factSources[sourceKey] = target.value === 'UNKNOWN' ? 'UNKNOWN' : 'USER_REPORTED';
         else delete form.factSources[sourceKey];
       }
-      if (key === 'business' && form.business !== target.value) form.attemptedWorkaround = '';
+      if (key === 'business' && form.business !== target.value) { form.attemptedWorkaround = ''; form.businessFrom = 'FC'; }
       if (form[key] !== target.value && ['business', 'oneLine', 'detail'].includes(key)) form.businessAnswer = form.businessQuestionId = '';
       if (form[key] !== target.value && ['business', 'oneLine', 'detail', 'symptom', 'customerScope'].includes(key)) {
         invalidateAi();

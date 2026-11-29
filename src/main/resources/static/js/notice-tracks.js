@@ -129,7 +129,25 @@
       track('오류 수정 진행상황', plan, opts.progress)]);
   }
 
-  window.NoticeTracks = { tag: tag, handled: handled, now: now, fix: fix, view: view, recorded: recorded, steps: steps };
+  /* ADR-032 설계사 상태 한 문장(02번 4-3절 매핑). 실제 상태에서만 만든다.
+     r = 내 문의 항목(defect·handling·fieldVerification). 공통 오류 연결 뒤에는 공통 오류 상태를 따른다 */
+  var STAGE_TEXT = { NEW: '담당자 확인 대기 중이에요', ASSIGNED: '담당자가 상황을 확인하고 있어요', INFO_ARRIVED: '담당자가 상황을 확인하고 있어요',
+    NEED_INFO: '확인이 필요한 내용이 있어요', IT_CONSULT: '관련 IT 담당자와 확인하고 있어요', IT_REPLIED: '관련 IT 담당자와 확인하고 있어요',
+    GUIDED: '지금 이용할 수 있는 방법이 있어요', SELF_RESOLVED: '담당 부서에서 처리했어요' };
+  function sentence(r) {
+    var d = r && r.defect;
+    if (!d) return STAGE_TEXT[(r && r.handling && r.handling.code) || 'NEW'] || STAGE_TEXT.NEW;
+    if (d.status === 'RESOLVED' && d.verification) {
+      var v = r.fieldVerification;
+      return v && v.result === 'CONFIRMED_OK' ? '조치가 완료되었어요' : '정상적으로 이용되는지 확인해 주세요';
+    }
+    if (d.status === 'RESOLVED') return '해결로 처리됐어요';
+    if (d.status === 'WONT_FIX') return '이 오류는 수정하지 않기로 했어요';
+    if (d.workaround) return '지금 이용할 수 있는 방법이 있어요';
+    if (d.status === 'FIX_PLANNED' && d.plannedFixDate) return '수정 일정을 안내드려요';
+    return '담당자가 상황을 확인하고 있어요';
+  }
+  window.NoticeTracks = { tag: tag, handled: handled, now: now, fix: fix, view: view, recorded: recorded, steps: steps, sentence: sentence };
 })();
 
 /* 업무 지원 연락처 카드 (ADR-031, docs/06-ui-spec.md 0-3절 "업무 지원 연락처 카드").
