@@ -99,7 +99,8 @@ def check_fc_screens(chrome):
       // UX-01: 업무를 고르지 않고 바로 설명. 예시 3개, 기다리지 않고 접수하기, 기존 전화 지원 경로
       assert($('#pn-body h3').textContent === '어떤 문제가 발생했나요?' && $('#pn-body').innerText.includes('평소처럼 상황을 설명해 주세요'), 'UX-01 제목');
       assert(document.querySelectorAll('[data-act=ask-suggestion]').length === 3, 'UX-01 예시 3개');
-      assert($('#pn-foot').innerText.includes('기다리지 않고 접수하기') && $('#pn-foot').innerText.includes('업무용 내선 1100(가상)'), 'UX-01 바로 접수·전화 경로');
+      assert($('#pn-body').innerText.includes('기다리지 않고 접수하기') && $('#pn-body').innerText.includes('업무용 내선 1100(가상)'), 'UX-01 바로 접수·전화 경로');
+      assert(inView([...document.querySelectorAll('[data-act=ask-suggestion]')].pop(), '#pn-body'), 'UX-01 예시가 잘리지 않음(1280×720)');
       await selftest('AI 문의 첫 화면');
       // UX-02: AI 대화 뒤 확인 화면은 펼쳐진 입력 칸 없이 요약만, [문의 접수하기] 한 번
       await click('[data-index="3"]');
@@ -191,7 +192,7 @@ def check_staff_screens(chrome):
       await click('[data-handle] [data-act=consult]');
       const dlg = await wait('[data-consult-preview]');
       assert($('#ledger-dialog [data-itgroup="ITG-CONSENT"]').getAttribute('aria-pressed') === 'true', 'UX-10 IT 그룹 자동');
-      for (const x of ['상품소개동의', '고객 동의 진행 어려움', '문제가 생긴 입력란 뒷자리 입력', '고객 기기 환경 Android']) assert(dlg.innerText.includes(x), 'UX-10 전달 내용 ' + x);
+      for (const x of ['상품소개동의', '고객 동의 진행 어려움', '문제가 생긴 입력란: 뒷자리 입력', '고객 기기 환경: Android']) assert(dlg.innerText.includes(x), 'UX-10 전달 내용 ' + x);
       assert(!$('#ledger-dialog').querySelector('input, textarea, select'), 'UX-10 다시 입력할 칸 없음');
       await selftest('IT 협의 요청 한 화면');
       await press('원인 확인'); await press('다음'); await press('기록하기');

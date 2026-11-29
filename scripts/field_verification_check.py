@@ -169,7 +169,7 @@ def check_main(chrome):
       const card = $('#kn-body .is-target'), text = card.innerText;
       const times = [...card.querySelectorAll('.kn-stage-at')].map(x => x.textContent);
       assert(times.join() === times.slice().sort().join(), '단계 시각은 순서대로 ' + times);
-      assert(card.querySelector('.kn-card-head .pn-tag').textContent === '수정 예정' && text.includes('접수번호 """ + r1 + """'), 'A 상태·접수번호');
+      assert(card.querySelector('.kn-card-head .pn-tag').textContent === '수정 예정' && text.includes('문의번호 """ + r1 + """'), 'A 상태·접수번호');
       assert(text.indexOf('지금 가능한 대응') < text.indexOf('오류 수정 진행상황') && text.indexOf('오류 수정 진행상황') < text.indexOf('상세 이력'), 'B → C → D');
       const steps = [...card.querySelectorAll('.kn-stages li > span:first-child')].map(x => x.textContent).join('|');
       assert(steps === '접수|담당자 확인|수정 예정 · 지금', '기록된 단계만 ' + steps);

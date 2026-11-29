@@ -291,7 +291,7 @@ def check(chrome):
       assert(line('업무를 못 함').includes('남다래(가상)') && line('업무를 못 함').includes('조은별(가상)'),
         '빈 재신고가 업무 진행 어려움을 덮지 않음 ' + summary);
       assert(!line('업무를 못 함').includes('정다솜(가상)'), '회신 없음·미확인을 업무 중단으로 세지 않음 ' + summary);
-      assert(line('추가 확인 필요').includes('정다솜(가상)'), '추가 확인이 필요한 FC');
+      assert(line('이용 결과 미확인').includes('정다솜(가상)'), '추가 확인이 필요한 FC(ADR-032 용어)');
       const sign = [...document.querySelectorAll('#kn-body .kn-card')].find(c => c.getAttribute('data-id') === 'D-2026-001');
       assert(sign.querySelector('[data-fc="U-012"] summary').textContent.includes('회신 없음') &&
         sign.querySelector('[data-fc="U-011"] summary').textContent.includes('업무 재개'), '업무 재개와 회신 없음 구분');
