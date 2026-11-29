@@ -73,6 +73,7 @@ def check(chrome):
     report_id = evaluate(chrome, ASK + """
       assert($('#quick-device').value === 'CUSTOMER_PHONE' && $('#quick-cond-SEMINAR_HISTORY').value === 'YES' &&
         $('#quick-workOutcome').value === 'RESUMED', '기기·조건·업무 재개 자동 반영');
+      await wait('[data-quick-section=all], [data-quick-section=receipt-more]'); for (const d of document.querySelectorAll('[data-quick-section=all], [data-quick-section=receipt-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: 전체 접수 정보는 펼쳐서 본다
       const body = $('#pn-body').innerText;
       assert(body.includes('청약·서명') && body.includes('엉뚱한 화면이 떠요') && body.includes('고객 상담 중') &&
         body.includes('알림톡 대신 문자로 서명 링크를 보내 주세요') && body.includes('D-2026-001'), '업무·증상·영향·시도·안내 사례 반영');
@@ -86,6 +87,7 @@ def check(chrome):
       const id = $('#quick-receipt-id').textContent.replace(/^(접수|문의)번호 /, '').trim();
       assert(/^R-Q\\d+$/.test(id), '접수번호 R-Q…');
       await selftest('완료 화면');
+      await wait('[data-quick-section=all], [data-quick-section=receipt-more]'); for (const d of document.querySelectorAll('[data-quick-section=all], [data-quick-section=receipt-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: [접수 내용 더 보기]
       assert($('#pn-body').innerText.includes('진행했어요 · 접수에 기록했어요'), '완료 화면의 업무 재개 기록');
       const state = IntakeDemoStore.read(), saved = state.reports.find(r => r.id === id);
       assert(state.reports.length === count + 1, '재시도해도 1건');
@@ -226,7 +228,7 @@ def check(chrome):
     """)
     open_page(chrome, "index.html", "?selftest=1#role=FC&panel=intake&step=assistant")
     evaluate(chrome, ASK + """
-      await click('[data-index="0"]');
+      const ask0 = await wait('#pn-assist-text'); ask0.value = '비밀번호는 어떻게 바꾸나요?'; ask0.dispatchEvent(new Event('input', { bubbles: true })); $('#pn-assist-form').requestSubmit();   // ADR-032: 사용법 예시는 첫 화면에 없어 직접 적는다
       await wait(() => $('.pn-assist-result[aria-busy="false"]'));
       assert(!$('[data-act=assistant-check]') && $('[data-act=assistant-handoff]') && $('[data-act=assistant-draft]'), '사용법 문의는 기존 흐름');
     """)

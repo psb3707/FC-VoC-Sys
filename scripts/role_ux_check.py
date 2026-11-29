@@ -73,7 +73,88 @@ def check_defects(chrome):
     """)
 
 
-PARTS = [check_defects]
+
+AI = """
+const press = async (label) => {
+  const b = await wait(() => [...document.querySelectorAll('button, summary')].find(x => x.getClientRects().length && !x.disabled &&
+    x.textContent.trim().replace(/^✓ /, '') === label));
+  b.click(); await new Promise(r => setTimeout(r, 150));
+};
+const inView = (el, box) => { const r = el.getBoundingClientRect(), v = $(box).getBoundingClientRect(); return r.top >= v.top - 1 && r.bottom <= v.bottom + 1; };
+const openInputs = (root) => [...$(root).querySelectorAll('input, select, textarea')].filter(x => x.getClientRects().length && !x.closest('details:not([open])')).length;
+"""
+
+
+def check_fc_screens(chrome):
+    """UX-01~06·20 설계사 접수 화면(1280×720)"""
+    open_real(chrome, "index.html", "?selftest=1#role=FC&user=U-013&panel=intake&step=assistant", 1280, 720)
+    run(chrome, H + AI + """
+      // UX-01: 업무를 고르지 않고 바로 설명. 예시 3개, 기다리지 않고 접수하기, 기존 전화 지원 경로
+      assert($('#pn-body h3').textContent === '어떤 문제가 발생했나요?' && $('#pn-body').innerText.includes('평소처럼 상황을 설명해 주세요'), 'UX-01 제목');
+      assert(document.querySelectorAll('[data-act=ask-suggestion]').length === 3, 'UX-01 예시 3개');
+      assert($('#pn-foot').innerText.includes('기다리지 않고 접수하기') && $('#pn-foot').innerText.includes('업무용 내선 1100(가상)'), 'UX-01 바로 접수·전화 경로');
+      await selftest('AI 문의 첫 화면');
+      // UX-02: AI 대화 뒤 확인 화면은 펼쳐진 입력 칸 없이 요약만, [문의 접수하기] 한 번
+      await click('[data-index="3"]');
+      for (const x of ['네, 진행이 어려워요', '안드로이드(갤럭시 등)', '문자·메신저 앱 안에서 바로', '네, 기다리고 계세요', '확인한 내용으로 접수하기']) await press(x);
+      const sum = await wait('[data-send-summary]');
+      await wait(() => $('#quick-route') && !$('#quick-route').innerText.includes('확인하고 있어요'));
+      assert($('#pn-body h3').textContent === '이렇게 전달할게요' && openInputs('#pn-body') === 0, 'UX-02 펼친 입력 칸 없음 ' + openInputs('#pn-body'));
+      const t = sum.innerText;
+      for (const x of ['상품소개동의 업무 관련 문의로 확인했어요', '오류 상황', '고객 동의 진행 어려움', '고객 상담 중', '고객 휴대폰', 'Android', '앱 안 브라우저', '자동 연결', '자동 정리'])
+        assert(t.includes(x), 'UX-02 요약 ' + x + ' / ' + t);
+      assert(!t.includes('CUSTOMER_CONSENT') && !t.includes('U-013'), 'UX-02 요약에 코드·계정 ID 없음');
+      await selftest('이렇게 전달할게요');
+      // UX-03: 전체 접수 정보는 펼치면 모두 있다(신원·AI 문의에서 확인한 내용·발생 환경·진단)
+      await press('전체 접수 정보 확인');
+      assert($('[data-identity]').innerText.includes('남다래(가상) · FC · 계정 U-013') && $('.pq-facts') && $('[data-incident-env]') && $('[data-quick-section=diagnostics]'), 'UX-03 전체 정보');
+      assert(!$('[data-identity]').innerText.includes('고른 업무') && !$('.pq-all > .pq-details-body > .pn-rows').innerText.includes('고른 업무'), 'D4 AI가 정한 업무를 "고른 업무"로 쓰지 않음');
+      await press('전체 접수 정보 확인');
+      await press('문의 접수하기');
+      // UX-05: 완료 화면 — 업무·담당 부서·문의번호·처리 상태·긴급 연락처가 1280×720에서 스크롤 없이
+      await wait('#quick-receipt-id');
+      await new Promise(r => setTimeout(r, 300));
+      const b = $('#pn-body').innerText;
+      for (const x of ['문의가 접수되었어요', '상품소개동의 업무 담당 부서에 전달했어요', '문의번호 R-Q1', '관련 업무', '담당 부서', '고객동의업무팀(가상)', '담당자 확인 대기 중',
+        '긴급한 지원이 필요하신가요?', '업무용 내선 1120(가상)', '문의번호를 알려주시면', '담당자의 주요 조치 결과를 알려드릴게요'])
+        assert(b.includes(x), 'UX-05 ' + x);
+      assert(inView($('#quick-receipt-id'), '#pn-body') && inView($('.pq-receipt'), '#pn-body') && inView($('#quick-contact'), '#pn-body'), 'UX-05 스크롤 없이 보임');
+      assert([...document.querySelectorAll('#pn-foot button')].map(x => x.textContent).join('|') === '내 문의 및 처리 경과 보기|확인', 'UX-05 버튼 2개');
+      assert($('[data-quick-section=receipt-more]') && !$('[data-quick-section=receipt-more]').open, 'UX-05 나머지 줄은 접힘');
+      // UX-06: 문의번호 복사
+      assert($('[data-act=quick-copy]').getAttribute('aria-label') === '문의번호 복사', 'UX-06 복사 버튼');
+      await selftest('접수 완료');
+      await act('quick-done-close');
+      await wait(() => !location.hash.includes('panel=intake'));
+      return true;
+    """)
+    # UX-04: 업무 분류 수정 — 설명은 그대로, 업무만 바뀜. UX-20: 분류 불가 완료 화면
+    open_real(chrome, "index.html", "?selftest=1#role=FC&panel=intake&step=problem", 1280, 720)
+    run(chrome, H + AI + """
+      $('#quick-oneLine').value = '그냥 화면이 안 돼요'; $('#quick-oneLine').dispatchEvent(new Event('input', { bubbles: true }));
+      await act('quick-review');
+      await wait(() => $('#quick-route') && $('#quick-route').innerText.includes('정하지 못했어요'));
+      await act('quick-business-change');
+      await wait(() => location.hash.includes('step=problem') && $('#quick-oneLine'));
+      assert($('#quick-oneLine').value === '그냥 화면이 안 돼요', 'UX-04 설명 유지');
+      const sel = $('#quick-business'); sel.value = 'DESIGN'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await act('quick-review');
+      await wait(() => $('#quick-route') && $('#quick-route').innerText.includes('가입설계 업무 관련 문의로 확인했어요'));
+      assert($('[data-send-summary]').innerText.includes('그냥 화면이 안 돼요'), 'UX-04 업무만 바뀜');
+      await act('quick-back');
+      await wait('#quick-business');
+      sel.value = ''; $('#quick-business').value = ''; $('#quick-business').dispatchEvent(new Event('change', { bubbles: true }));
+      await act('quick-review');
+      await wait(() => $('#quick-route') && $('#quick-route').innerText.includes('정하지 못했어요'));
+      await act('quick-submit');
+      await wait('#quick-receipt-id');
+      const b = $('#pn-body').innerText;
+      assert(b.includes('담당자가 관련 업무를 확인하고 있어요') && b.includes('미분류 문의함') && b.includes('업무용 내선 1100(가상)'), 'UX-20 분류 불가 ' + b);
+      return true;
+    """)
+
+
+PARTS = [check_defects, check_fc_screens]
 
 if __name__ == "__main__":
     browser = find_browser()

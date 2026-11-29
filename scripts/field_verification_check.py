@@ -231,7 +231,7 @@ def check_main(chrome):
     open_notice(chrome, "U-013", r1)
     run(chrome, """
       const card = await wait('#kn-body .is-target .kn-verify');
-      assert(card.innerText.includes('수정된 고객 동의 화면을 정상적으로 이용할 수 있나요?') && card.querySelectorAll('[data-verify]').length === 3, '질문·세 선택지');
+      assert(card.innerText.includes('수정된 고객 동의 화면을 정상적으로 이용하셨나요?') && card.querySelectorAll('[data-verify]').length === 3, '질문·세 선택지');
       assert(!card.querySelector('[aria-pressed=true]') && !IntakeDemoStore.read().verifications.length, '읽음은 현장 확인이 아님');
       const steps = [...document.querySelectorAll('#kn-body .is-target .kn-stages li > span:first-child')].map(x => x.textContent).join('|');
       assert(steps === '접수|담당자 확인|수정 예정|배포·검증 완료(가상) · 지금', '기록된 단계 ' + steps);
@@ -388,7 +388,7 @@ def check_main(chrome):
     run(chrome, """
       const card = await wait('#kn-body .is-target');
       assert(!card.querySelector('[data-verify][aria-pressed=true]'), '새 배포의 FC 확인은 미확인');
-      assert(card.querySelector('.kn-detail').textContent.includes('이전 수정에 대한 확인 · 정상 진행했어요'), '이전 답은 이력에만');
+      assert(card.querySelector('.kn-detail').textContent.includes('이전 수정에 대한 확인 · 네, 정상적으로 이용했어요'), '이전 답은 이력에만');
     """)
     open_real(chrome, "index.html", "?selftest=1#role=MANAGER&board=known&panel=known&tab=team&item=D-2026-007")
     run(chrome, """

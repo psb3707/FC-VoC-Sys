@@ -48,11 +48,11 @@ def measure(chrome, w, h, out):
     r.update(do("""window.__clicks = 0;
       await click('[data-index="3"]'); window.__clicks++;
       for (const x of ['네, 진행이 어려워요','안드로이드(갤럭시 등)','문자·메신저 앱 안에서 바로','네, 기다리고 계세요','확인한 내용으로 접수하기']) await press(x);
-      await wait(() => location.hash.includes('step=review') && $('[data-identity]'));
+      await wait(() => location.hash.includes('step=review') && ($('[data-send-summary]') || $('[data-identity]')) && $('#quick-route') && !$('#quick-route').innerText.includes('확인하고 있어요'));
       await new Promise(r => setTimeout(r, 400));
       return { fc_clicks_to_review: window.__clicks, review_scroll: scrollOf('#pn-body'), review_inputs: editable('#pn-body'), review_cards: cards('#pn-body') };"""))
     shot("01-fc-review")
-    r.update(do("""const before = window.__clicks; await press('접수하기'); await wait('#quick-receipt-id'); await new Promise(r => setTimeout(r, 500));
+    r.update(do("""const before = window.__clicks; await press($('[data-send-summary]') ? '문의 접수하기' : '접수하기'); await wait('#quick-receipt-id'); await new Promise(r => setTimeout(r, 500));
       const contact = $('#quick-contact');
       return { fc_clicks_total: window.__clicks, receipt_scroll: scrollOf('#pn-body'), receipt_contact_visible: !!contact && visible(contact, '#pn-body'),
         receipt_cards: cards('#pn-body') };"""))

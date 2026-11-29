@@ -48,6 +48,7 @@ def check(chrome):
       await fill('#quick-business', 'SUBSCRIPTION');
       await fill('#quick-oneLine', '서명 알림톡을 열면 초대장이 떠요');
       await act('quick-review');
+      await wait('[data-quick-section=all], [data-quick-section=receipt-more]'); for (const d of document.querySelectorAll('[data-quick-section=all], [data-quick-section=receipt-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: 진단 정보는 [전체 접수 정보 확인] 안
       await click('[data-quick-section=diagnostics] summary');
       const diagnostic = $('[data-quick-section=diagnostics]').innerText;
       // ADR-028: 접수 환경은 브라우저가 알려 준 값(자동 확인), 발생 환경은 시연 진단 이벤트(가상)
@@ -139,9 +140,10 @@ def check(chrome):
     chrome.send("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": "reduce"}]}, chrome.session)
     open_page(chrome, "index.html", "#role=FC&panel=intake&step=assistant&diagnostics=fail")
     evaluate(chrome, """
-      await click('[data-index="0"]');
+      const ask0 = await wait('#pn-assist-text'); ask0.value = '비밀번호는 어떻게 바꾸나요?'; ask0.dispatchEvent(new Event('input', { bubbles: true })); $('#pn-assist-form').requestSubmit();   // ADR-032: 사용법 예시는 첫 화면에 없어 직접 적는다
       await act('assistant-handoff');
       await act('quick-review');
+      await wait('[data-quick-section=all], [data-quick-section=receipt-more]'); for (const d of document.querySelectorAll('[data-quick-section=all], [data-quick-section=receipt-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));
       await click('[data-quick-section=diagnostics] summary');
       assert($('[data-quick-section=diagnostics]').innerText.includes('자동으로 가져오지 못했어요'), 'AI 접수의 진단 실패 안내');
       assert($('#pn-body').innerText.includes('비밀번호는 어떻게 바꾸나요?'), 'AI 질문이 그대로 남음');

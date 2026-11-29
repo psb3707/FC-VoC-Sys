@@ -21,7 +21,9 @@ const review = async (business, text) => {
   await fill('#quick-business', business);
   await fill('#quick-oneLine', text);
   await act('quick-review');
-  return await wait('[data-identity]');
+  const card = await wait('[data-identity]');
+  await wait('[data-quick-section=all], [data-quick-section=receipt-more]'); for (const d of document.querySelectorAll('[data-quick-section=all], [data-quick-section=receipt-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: 신원 카드는 [전체 접수 정보 확인] 안
+  return card;
 };
 const submitted = async () => {
   await act('quick-submit');
@@ -100,7 +102,9 @@ def check(chrome):
     consult(chrome, "YES", ["ANDROID", "IN_APP", "YES"])
     tc02 = evaluate(chrome, DIAG + """
       await act('assistant-handoff');
-      const who = (await wait('[data-identity]')).innerText;
+      await wait('[data-identity]');
+      await wait('[data-quick-section=all], [data-quick-section=receipt-more]'); for (const d of document.querySelectorAll('[data-quick-section=all], [data-quick-section=receipt-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));
+      const who = $('[data-identity]').innerText;
       assert(who.includes('남다래(가상) · FC · 계정 U-013') && who.includes('해오름지점(가상)'), '상담 뒤에도 로그인 정보 연결');
       const env = $('[data-incident-env]').innerText;
       assert($('#quick-device').value === 'CUSTOMER_PHONE' && $('#quick-cond-DEVICE_OS').value === 'ANDROID' && $('#quick-cond-INPUT_STEP').value === 'BACK',
