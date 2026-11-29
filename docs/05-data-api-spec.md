@@ -19,10 +19,10 @@
 | `Ambiguity` (ADR-031) | id, triggers[], resolvedBy[](세부 업무 코드), question, choices[[code,label]] | 모호 규칙. 마지막 선택지는 늘 `UNKNOWN`(잘 모르겠어요) |
 | `Inbox` (ADR-030·031) | id, name, kind(DEPARTMENT/TRIAGE/UNCLASSIFIED), contact?{label, ext}, backupInboxId?, active | 현업 담당 그룹. 담당자는 `AppUser.inboxIds`로 정한다 |
 | `ItGroup` (ADR-031) | id, name, itAreas[], contact?{label, ext}, active | IT 담당 그룹(가상). `ITG-COMMON` = 공통 IT 협의함. 구성원은 `AppUser.itGroupIds` |
-| `InquiryRoute` (ADR-030·031) | reportId, seq, inboxId, parentCode, businessCode, confirmed, basis[{kind(BUSINESS/ANSWER/SCREEN/TEXT/HISTORY), code, cue?}], needs[], questionId?, target?{groupInboxId, fallback(BACKUP/MAPPING_MISSING)}, method(RULE/STAFF), reasonCode?, actorId?, at | 덧붙이기만. 마지막이 지금 문의함. 시드 신고는 저장하지 않고 같은 규칙으로 계산 |
+| `InquiryRoute` (ADR-030·031·032) | reportId, seq, inboxId, parentCode, businessCode(재분류 때 새 그룹의 대표 세부 업무, ADR-032 D1), confirmed, basis[{kind(BUSINESS/ANSWER/SCREEN/TEXT/HISTORY), code, cue?}], needs[], questionId?, target?{groupInboxId, fallback(BACKUP/MAPPING_MISSING)}, method(RULE/STAFF), reasonCode?, actorId?, at | 덧붙이기만. 마지막이 지금 문의함. 시드 신고는 저장하지 않고 같은 규칙으로 계산 |
 | `InquiryAssignment` (ADR-030) | reportId, assigneeId, at, requestId | 문의당 한 명. 재분류하면 비워진다 |
 | `InquiryView` (ADR-030) | reportId, userId, at | 상세를 처음 연 시각. 알림 읽음·인수와 별도 |
-| `InquiryAction` (ADR-030·031) | id, reportId, type(INFO_REQUEST/GUIDE/SELF_RESOLVED/IT_CONSULT/IT_CLAIM/IT_REPLY/REROUTE/PHONE), codes[], guideDefectId?, inboxId?, itGroupId?(IT_CONSULT), actorId, at, requestId | 덧붙이기만. 문의 대응 상태는 마지막 기록에서 계산(02번 4-3절). 자유 메모 없음 |
+| `InquiryAction` (ADR-030·031·032) | id, reportId, type(INFO_REQUEST/GUIDE/SELF_RESOLVED/IT_CONSULT/IT_CLAIM/IT_REPLY/REROUTE/PHONE), codes[], guideDefectId?, inboxId?, itGroupId?(IT_CONSULT), answers?{항목 코드: 값 코드}(PHONE, 출처 `PHONE_CONFIRMED`), actorId, at, requestId | 덧붙이기만. 문의 대응 상태는 마지막 기록에서 계산(02번 4-3절). 자유 메모 없음 |
 | `InfoReply` (ADR-030) | id, reportId, requestActionId, answers{항목 코드: 값 코드}, actorId, at, requestId | 추가 정보 요청에 대한 문의자 본인의 선택형 답. 출처 `USER_ADDED` |
 | `FcNotice` | id, defectId, draftText, approvedText, status(DRAFT/APPROVED), llmCallId, approverId | 승인본만 FC에 노출 |
 | `NotificationLog` | id, defectId, historyId, recipientId, reportId?, audience(REPORTER/SUBMITTER/STAFF), kind(STATUS/PROXY_RECEIPT/NEW_INQUIRY/IT_CONSULT/INFO_REQUEST/INQUIRY_GUIDE), bodySnapshot, summary{title,status,headline,line,action}, channel=PREVIEW, at, readAt? | 실발송 없음. `audience`·`kind`는 02번 4-1절(ADR-025). `PROXY_RECEIPT`는 `historyId`가 없음 |
@@ -135,7 +135,7 @@
 ### 2차 후속 요구 (ADR-022)
 
 - `previewIntakeDraft`는 텍스트 허용 필드만 가려 반환한다. `planIntakeDraft`에는 미리보기 텍스트와 확인 여부만 넘긴다. 결과는 선택 질문 최대 3개와 근거별 초안 필드다.
-- `postQuickIntake`는 사용자가 확정한 이미지 한 장과 확인한 초안을 선택적으로 받는다. 가상 저장에 실패하면 접수번호를 만들지 않고 첨부를 다시 보내거나 빼고 접수할 수 있다. `getReportAttachment`는 가상 담당자 역할만 조회하며 응답은 확인된 이미지다.
+- `postQuickIntake`는 사용자가 확정한 이미지 한 장과 확인한 초안을 선택적으로 받는다. 가상 저장에 실패하면 접수번호를 만들지 않고 첨부를 다시 보내거나 빼고 접수할 수 있다. `getReportAttachment`는 그 문의의 상세를 볼 수 있는 담당자만 조회하며(ADR-032 결정 7, 문의 상세와 같은 범위) 응답은 확인된 이미지다.
 
 ### AI 문의 상담 인계와 사건 정보 (ADR-026, REQ-IN-13·14)
 
@@ -162,7 +162,7 @@
 | `supportNeeded` | `YES` `NO` `UNKNOWN` 또는 `null` | ADR-027. 업무를 이어가기 어려움(추가 지원 필요). 대리 접수는 항상 `null` |
 | `workOutcome` | `RESUMED` `STILL` `UNKNOWN` 또는 `null` | 접수 시점의 조치 결과. 대리 접수는 항상 `null`. ADR-027: `TRIED`이면 `RESUMED|STILL`, `OFFERED`이면 `UNKNOWN`, `NONE`이면 `null`(어긋난 조합은 버림) |
 | `suggestedDefectId` | 공개 대표 결함 ID 또는 `null` | AI 문의가 안내한 사례. 연결 아님. ADR-027: 그 결함의 시나리오 업무가 접수 업무와 다르면 버림 |
-| `factSources.*` | `USER_REPORTED` `DEMO_CONTEXT` `BROWSER_CAPTURED` `DEFECT_LEDGER` `UNKNOWN` | 키는 `device` `conditions` `urgent` `attempted` `workOutcome` `supportNeeded`(ADR-027) |
+| `factSources.*` | `USER_REPORTED` `DEMO_CONTEXT` `BROWSER_CAPTURED` `DEFECT_LEDGER` `UNKNOWN` (+ 문의 사실의 `USER_ADDED`(ADR-030)·`PHONE_CONFIRMED`(ADR-032, 담당자가 전화로 확인)) | 키는 `device` `conditions` `urgent` `attempted` `workOutcome` `supportNeeded`(ADR-027) |
 
 - 접수 뒤 `workOutcome`이 `RESUMED|STILL`이고 접수자가 신고자 본인이면 화면이 `POST /api/reports/{id}/work-resumption`을 한 번 부른다(같은 접수에 다시 부르지 않음). `getMyReports`·`getUnlinkedReports`·`getDefect`의 신고는 같은 저장본을 읽어 위 키를 그대로 내린다.
 
