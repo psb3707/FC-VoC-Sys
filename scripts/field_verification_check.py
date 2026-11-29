@@ -169,7 +169,7 @@ def check_main(chrome):
       const card = $('#kn-body .is-target'), text = card.innerText;
       const times = [...card.querySelectorAll('.kn-stage-at')].map(x => x.textContent);
       assert(times.join() === times.slice().sort().join(), '단계 시각은 순서대로 ' + times);
-      assert(card.querySelector('.kn-card-head .pn-tag').textContent === '수정 예정' && text.includes('접수번호 """ + r1 + """'), 'A 상태·접수번호');
+      assert(card.querySelector('.kn-card-head .pn-tag').textContent === '수정 예정' && text.includes('문의번호 """ + r1 + """'), 'A 상태·접수번호');
       assert(text.indexOf('지금 가능한 대응') < text.indexOf('오류 수정 진행상황') && text.indexOf('오류 수정 진행상황') < text.indexOf('상세 이력'), 'B → C → D');
       const steps = [...card.querySelectorAll('.kn-stages li > span:first-child')].map(x => x.textContent).join('|');
       assert(steps === '접수|담당자 확인|수정 예정 · 지금', '기록된 단계만 ' + steps);
@@ -231,7 +231,7 @@ def check_main(chrome):
     open_notice(chrome, "U-013", r1)
     run(chrome, """
       const card = await wait('#kn-body .is-target .kn-verify');
-      assert(card.innerText.includes('수정된 고객 동의 화면을 정상적으로 이용할 수 있나요?') && card.querySelectorAll('[data-verify]').length === 3, '질문·세 선택지');
+      assert(card.innerText.includes('수정된 고객 동의 화면을 정상적으로 이용하셨나요?') && card.querySelectorAll('[data-verify]').length === 3, '질문·세 선택지');
       assert(!card.querySelector('[aria-pressed=true]') && !IntakeDemoStore.read().verifications.length, '읽음은 현장 확인이 아님');
       const steps = [...document.querySelectorAll('#kn-body .is-target .kn-stages li > span:first-child')].map(x => x.textContent).join('|');
       assert(steps === '접수|담당자 확인|수정 예정|배포·검증 완료(가상) · 지금', '기록된 단계 ' + steps);
@@ -296,8 +296,15 @@ def check_main(chrome):
       const card = await wait('#kn-body .kn-card.is-target'), sum = $('[data-team-summary]');
       assert(card.querySelector('.kn-meta').textContent.startsWith('FC 3명 · 신고 4건') && card.querySelectorAll('[data-fc]').length === 3, 'FC 3명·신고 4건');
       const row = (u) => card.querySelector('[data-fc=' + u + '] summary').textContent;
-      assert(row('U-013').includes('정상 진행 확인') && row('U-012').includes('추가 지원 필요') && row('U-012').includes('관련 신고 2건') &&
-        row('U-011').includes('확인 필요'), '관리자 FC별 현장 확인');
+      assert(row('U-013').includes('정상 이용 확인') && row('U-012').includes('아직 문제가 발생해요') && row('U-012').includes('관련 신고 2건') &&
+        row('U-011').includes('이용 결과 미확인'), '관리자 FC별 현장 확인(ADR-032 문구)');
+      // UX-14·16·17(ADR-032): FC 중심 목록 — 추가 지원 필요(문제 지속) 맨 위, 미확인은 따로(정상 이용 아님), 정상 이용은 접힘. 요약은 설계사 수
+      const fcRows = [...document.querySelectorAll('[data-fc-support] > .kn-fcs > [data-fc-row]')].map(x => x.getAttribute('data-fc-row') + ':' + x.getAttribute('data-kind'));
+      assert(fcRows[0] === 'U-012:SUPPORT' && fcRows.includes('U-011:CHECK') && !fcRows.some(x => x.startsWith('U-013')), 'UX-14 FC 순서 ' + fcRows);
+      assert($('[data-fc-rest] [data-fc-row=U-013]') && $('[data-fc-count=SUPPORT] b').textContent === '1명' && $('[data-fc-count=OK] b').textContent === '1명' &&
+        Number($('[data-fc-count=CHECK] b').textContent.replace('명', '')) >= 1, 'UX-16·17 설계사 수 요약');
+      const r12 = $('[data-fc-row=U-012]'); r12.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));
+      assert(r12.innerText.includes('담당 부서') && r12.innerText.includes('업무용 내선') && r12.querySelector('a[href*="panel=intake"]'), '지원 경로·대신 문의하기');
       assert(card.querySelector('[data-fc]').getAttribute('data-fc') === 'U-012', '지원 필요가 맨 위');
       assert(dd(sum, '추가 지원 필요').includes('조은별(가상)') && !dd(sum, '추가 지원 필요').includes('정다솜') && !dd(sum, '업무를 못 함').includes('정다솜'),
         '지원 필요 요약, 미확인은 중단 아님');
@@ -345,7 +352,7 @@ def check_main(chrome):
     open_real(chrome, "index.html", "?selftest=1#role=MANAGER&board=known&panel=known&tab=team&item=D-2026-007")
     run(chrome, """
       const row = (await wait('#kn-body .is-target [data-fc=U-012] summary')).textContent;
-      assert(row.includes('정상 진행 확인') && row.includes('문제 지속 신고 1건'), '최신 답 + 남은 문제 신고 ' + row);
+      assert(row.includes('정상 이용 확인') && row.includes('문제 지속 신고 1건'), '최신 답 + 남은 문제 신고 ' + row);
     """)
 
     # ---- TC-07 재배포
@@ -388,13 +395,13 @@ def check_main(chrome):
     run(chrome, """
       const card = await wait('#kn-body .is-target');
       assert(!card.querySelector('[data-verify][aria-pressed=true]'), '새 배포의 FC 확인은 미확인');
-      assert(card.querySelector('.kn-detail').textContent.includes('이전 수정에 대한 확인 · 정상 진행했어요'), '이전 답은 이력에만');
+      assert(card.querySelector('.kn-detail').textContent.includes('이전 수정에 대한 확인 · 네, 정상적으로 이용했어요'), '이전 답은 이력에만');
     """)
     open_real(chrome, "index.html", "?selftest=1#role=MANAGER&board=known&panel=known&tab=team&item=D-2026-007")
     run(chrome, """
       const card = await wait('#kn-body .kn-card.is-target');
       const rows = [...card.querySelectorAll('[data-fc] summary .pn-tag')].map(x => x.textContent);
-      assert(rows.length === 3 && rows.every(x => x === '확인 필요'), '관리자도 새 회차는 확인 필요 ' + rows);
+      assert(rows.length === 3 && rows.every(x => x === '이용 결과 미확인'), '관리자도 새 회차는 이용 결과 미확인 ' + rows);
     """)
 
 

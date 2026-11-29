@@ -322,10 +322,10 @@
         if (!near(px(s.borderTopLeftRadius), 24)) lf.push('카드 모서리 ' + s.borderTopLeftRadius);
       });
       if (!document.querySelector('.ld-total') || !/총 \d+건/.test(document.querySelector('.ld-total').textContent)) lf.push('"총 N건" 없음');
-      // 상세 패널: S2와 같은 틀(오른쪽 520px, 1280 미만 100%)
+      // 상세 패널: S2와 같은 틀(오른쪽 520px, 1280 미만 100%). ADR-032: 문의 상세는 넓은 2열 min(1200, 화면 − 96)
       var lp = document.getElementById('ledger-panel');
       if (lp && visible(lp)) {
-        var lr = lp.getBoundingClientRect(), lw = window.innerWidth < 1280 ? lvw : 520;
+        var lr = lp.getBoundingClientRect(), lw = window.innerWidth < 1280 ? lvw : lp.classList.contains('ld-wide') ? Math.min(1200, lvw - 96) : 520;
         if (!near(lr.width, lw)) lf.push('패널 폭 ' + lr.width.toFixed(1) + ' (기대 ' + lw + ')');
         if (!near(lr.right, lvw) || !near(lr.top, 0)) lf.push('패널 위치 오른쪽·위 아님');
         if (lp.getAttribute('role') !== 'dialog' || lp.getAttribute('aria-modal') !== 'true') lf.push('패널 role=dialog/aria-modal 없음');

@@ -23,6 +23,7 @@ def check(chrome):
         '확인 화면의 대리 접수 안내');
       await act('quick-submit');
       await wait('#quick-receipt-id');
+      await wait('[data-quick-section=all], [data-quick-section=receipt-more]'); for (const d of document.querySelectorAll('[data-quick-section=all], [data-quick-section=receipt-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: 대리 접수 줄은 [접수 내용 더 보기] 안
       const body = $('#pn-body').innerText;
       assert(body.includes('접수 사실을 정다솜(가상) 님에게 알렸어요') && body.includes('담당자 확인 대기 중'), '완료 화면의 FC 알림·사실 표시');   // ADR-031 처리 상태 문구
       const record = IntakeDemoStore.read().reports.at(-1);

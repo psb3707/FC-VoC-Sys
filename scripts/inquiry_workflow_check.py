@@ -425,13 +425,12 @@ def check_context_screens(chrome):
       await wait('#quick-receipt-id');
       const body = $('#pn-body').innerText;
       assert(body.includes('문의가 접수되었어요') && body.includes('선심사 업무 담당 부서에 전달했어요') && body.includes('문의번호 R-Q1'), 'E17 머리 ' + body);
-      for (const t of ['관련 업무', '세부 업무', '담당 부서', '선심사지원팀(가상)', '담당자 확인 대기 중', '선심사 업무 지원', '업무용 내선 1150(가상)', '긴급한 경우 문의번호를 전달해 주세요'])
+      for (const t of ['관련 업무', '담당 부서', '선심사지원팀(가상)', '담당자 확인 대기 중', '긴급한 지원이 필요하신가요?', '업무용 내선 1150(가상)', '문의번호를 알려주시면'])
         assert(body.includes(t), 'E17 ' + t);
       assert(!/21\\d\\d\\(가상\\)|IT\\(가상\\)/.test(body), 'E17 IT 연락처 없음');
-      assert([...document.querySelectorAll('#pn-foot button')].map(b => b.textContent).join('|') === '닫기|업무 지원 연락처|내 문의 및 처리 경과', '완료 화면 버튼');
+      assert([...document.querySelectorAll('#pn-foot button')].map(b => b.textContent).join('|') === '내 문의 및 처리 경과 보기|확인', '완료 화면 버튼(ADR-032)');
       await selftest('접수 완료 문의 정보');
-      await act('quick-contact');
-      assert(document.activeElement && document.activeElement.id === 'quick-contact', '[업무 지원 연락처]는 카드로 초점');
+      assert($('#quick-contact') && $('#quick-contact').getBoundingClientRect().bottom <= $('#pn-body').getBoundingClientRect().bottom + 1, '연락처 카드는 스크롤 없이 보임(ADR-032)');
       return $('#quick-receipt-id').textContent.replace('문의번호 ', '').trim();
     """)
     assert rid == "R-Q1", rid
@@ -467,8 +466,9 @@ def check_context_screens(chrome):
     open_real(chrome, "ledger.html", "?selftest=1#role=SALES&user=U-025&item=R-Q1")
     run(chrome, FLOW + """
       const route = await wait('[data-route]');
+      route.querySelector('[data-basis] summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: 업무 코드·근거는 [분류 근거] 접힘
       const t = route.innerText;
-      assert(t.includes('선심사 (PRE_UW)') && !t.includes('선심사 · 선심사') && t.includes('FC 확인 응답') && t.includes('설계·심사 IT(가상) · 업무용 내선 2120(가상)') && t.includes('아직 맡은 사람 없음'), '현업 분류 근거·IT 연락 ' + t);
+      assert(t.includes('PRE_UW') && !t.includes('선심사 · 선심사') && t.includes('FC 확인 응답') && t.includes('설계·심사 IT(가상) · 업무용 내선 2120(가상)') && t.includes('아직 맡은 사람 없음'), '현업 분류 근거·IT 연락 ' + t);
       await selftest('현업 분류 근거');
       return true;
     """)
@@ -524,7 +524,9 @@ def check_phone(chrome):
       await click('[data-act=claim]');
       // E24: 전화 대응 기록 — 같은 문의에 코드로 덧붙고 대응 상태·문의 수는 그대로
       const before = IntakeDemoStore.read().reports.length;
-      await click('[data-handle] [data-act=phone]');
+      // ADR-032: [대응 결과 기록] → 전화 대응
+      await click('[data-handle] [data-act=result]');
+      await click('#ledger-dialog [data-act=phone]');
       await act('action-next');
       await wait(() => $('#ledger-dialog').innerText.includes('어떤 전화였는지 골라 주세요'));
       await click('[data-phonekind=FC_CALLED]');

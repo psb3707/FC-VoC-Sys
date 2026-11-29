@@ -67,6 +67,7 @@ def check(chrome):
         $('#quick-cond-KEYPAD_SYMPTOM').value === 'NO_KEYPAD' && $('#quick-cond-DEVICE_OS').value === 'ANDROID' &&
         $('#quick-cond-URL_PATH').value === 'IN_APP' && $('#quick-supportNeeded').value === 'YES' && !$('#quick-workOutcome'),
         '확인 화면 자동 채움(임시조치 결과 상자 없음)');
+      await wait('[data-quick-section=all], [data-quick-section=receipt-more]'); for (const d of document.querySelectorAll('[data-quick-section=all], [data-quick-section=receipt-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: 전체 접수 정보는 펼쳐서 본다
       const body = $('#pn-body').innerText;
       assert(body.includes('고객동의·본인확인') && body.includes('입력할 수 없어요') && body.includes('고객 상담 중') &&
         body.includes('승인된 임시조치 없음') && body.includes('D-2026-007'), '업무·증상·영향·임시조치 없음·안내 사례');
@@ -75,6 +76,7 @@ def check(chrome):
       await wait('#quick-receipt-id');
       const id = $('#quick-receipt-id').textContent.replace(/^(접수|문의)번호 /, '').trim();
       assert(/^R-Q\\d+$/.test(id), '접수번호');
+      await wait('[data-quick-section=all], [data-quick-section=receipt-more]'); for (const d of document.querySelectorAll('[data-quick-section=all], [data-quick-section=receipt-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: [접수 내용 더 보기]
       assert($('#pn-body').innerText.includes('업무 진행 어려움'), '완료 화면 업무 상황');
       await selftest('고객 동의 완료 화면');
       const state = IntakeDemoStore.read(), saved = state.reports.find(r => r.id === id);
@@ -101,8 +103,9 @@ def check(chrome):
       $('#ld-search').requestSubmit();
       await click('[data-open="' + id + '"]');
       const facts = await wait('#ld-body [data-report-facts]');
-      const heads = [...document.querySelectorAll('#ld-body h4')].map(h => h.textContent);
-      assert(heads.join('|') === '① 문의자와 발생 환경|② 관련 오류와 기존 조치|③ 추가 확인이 필요한 정보', '신고 패널 세 덩어리 ' + heads.join('|'));
+      for (const d of document.querySelectorAll('#ld-body [data-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: Level 3 접힘
+      const heads = [...document.querySelectorAll('#ld-body .ld-col > h4')].map(h => h.textContent);
+      assert(heads.join('|') === '어떤 문제인가요|어떻게 대응할까요', '문의 상세 두 덩어리(ADR-032) ' + heads.join('|'));
       const text = facts.innerText;
       assert(text.includes('고객 휴대전화 · FC가 알려 줌') && text.includes('뒷자리 입력') && text.includes('키패드가 안 나타남') &&
         text.includes('Android · FC가 알려 줌') && text.includes('앱 안 브라우저') && text.includes('승인된 임시조치 없음 · 공통 오류 기준') &&
@@ -288,7 +291,7 @@ def check(chrome):
       assert(line('업무를 못 함').includes('남다래(가상)') && line('업무를 못 함').includes('조은별(가상)'),
         '빈 재신고가 업무 진행 어려움을 덮지 않음 ' + summary);
       assert(!line('업무를 못 함').includes('정다솜(가상)'), '회신 없음·미확인을 업무 중단으로 세지 않음 ' + summary);
-      assert(line('추가 확인 필요').includes('정다솜(가상)'), '추가 확인이 필요한 FC');
+      assert(line('이용 결과 미확인').includes('정다솜(가상)'), '추가 확인이 필요한 FC(ADR-032 용어)');
       const sign = [...document.querySelectorAll('#kn-body .kn-card')].find(c => c.getAttribute('data-id') === 'D-2026-001');
       assert(sign.querySelector('[data-fc="U-012"] summary').textContent.includes('회신 없음') &&
         sign.querySelector('[data-fc="U-011"] summary').textContent.includes('업무 재개'), '업무 재개와 회신 없음 구분');
@@ -334,6 +337,7 @@ def check(chrome):
       await selftest('업무 재개 기록 실패');
       await act('quick-resume-retry');
       await wait(() => !$('#quick-resume-failed'));
+      await wait('[data-quick-section=all], [data-quick-section=receipt-more]'); for (const d of document.querySelectorAll('[data-quick-section=all], [data-quick-section=receipt-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));
       let state = IntakeDemoStore.read();
       assert(state.resumption[id].result === 'STILL' && state.followups[id].length === 1 && $('#pn-body').innerText.includes('접수에 기록했어요'),
         '다시 기록하기 → 1건');

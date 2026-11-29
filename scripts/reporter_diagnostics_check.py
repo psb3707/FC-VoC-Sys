@@ -21,7 +21,9 @@ const review = async (business, text) => {
   await fill('#quick-business', business);
   await fill('#quick-oneLine', text);
   await act('quick-review');
-  return await wait('[data-identity]');
+  const card = await wait('[data-identity]');
+  await wait('[data-quick-section=all], [data-quick-section=receipt-more]'); for (const d of document.querySelectorAll('[data-quick-section=all], [data-quick-section=receipt-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: 신원 카드는 [전체 접수 정보 확인] 안
+  return card;
 };
 const submitted = async () => {
   await act('quick-submit');
@@ -48,7 +50,9 @@ def ledger_panel(chrome, report_id, expect):
       await fill('#ld-q', id);
       $('#ld-search').requestSubmit();
       await click('[data-open="' + id + '"]');
-      const who = (await wait('#ld-body [data-report-reporter]')).innerText;
+      await wait('#ld-body [data-report-reporter]');
+      for (const d of document.querySelectorAll('#ld-body [data-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));   // ADR-032: Level 3 접힘
+      const who = $('#ld-body [data-report-reporter]').innerText;
       const facts = $('#ld-body [data-report-facts]').innerText, trace = $('#ld-body [data-report-trace]').innerText;
       const expect = """ + expect + """;
       expect.who.forEach(t => assert(who.includes(t), '신고자 정보: ' + t + ' / ' + who));
@@ -57,8 +61,7 @@ def ledger_panel(chrome, report_id, expect):
       assert(trace.includes('시스템 로그') && trace.includes('연계 전') && trace.includes('업무 요청 ID') && trace.includes('오류 코드\\n미확인') &&
         trace.includes('실제 로그를 조회하거나 분석한 결과가 아니에요'), '로그 추적 단서: 연계 전, 가짜 로그 없음');
       (expect.trace || []).forEach(t => assert(trace.includes(t), '로그 추적 단서: ' + t + ' / ' + trace));
-      const heads = [...document.querySelectorAll('#ld-body h4')].map(h => h.textContent);
-      assert(heads[0] === '① 문의자와 발생 환경', '문의자 정보가 ① 맨 위');
+      assert($('#ld-body [data-more=reporter] [data-report-reporter]'), '문의자 정보는 [문의자와 발생 환경 상세](ADR-032 Level 3)');
       await selftest('대장 신고자·진단 정보');
     """)
 
@@ -100,7 +103,9 @@ def check(chrome):
     consult(chrome, "YES", ["ANDROID", "IN_APP", "YES"])
     tc02 = evaluate(chrome, DIAG + """
       await act('assistant-handoff');
-      const who = (await wait('[data-identity]')).innerText;
+      await wait('[data-identity]');
+      await wait('[data-quick-section=all], [data-quick-section=receipt-more]'); for (const d of document.querySelectorAll('[data-quick-section=all], [data-quick-section=receipt-more]')) if (!d.open) d.querySelector('summary').click(); await new Promise(r => setTimeout(r, 60));
+      const who = $('[data-identity]').innerText;
       assert(who.includes('남다래(가상) · FC · 계정 U-013') && who.includes('해오름지점(가상)'), '상담 뒤에도 로그인 정보 연결');
       const env = $('[data-incident-env]').innerText;
       assert($('#quick-device').value === 'CUSTOMER_PHONE' && $('#quick-cond-DEVICE_OS').value === 'ANDROID' && $('#quick-cond-INPUT_STEP').value === 'BACK',

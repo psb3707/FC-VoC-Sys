@@ -5,7 +5,7 @@
 
   var SOURCES = {
     USER_REPORTED: 'FC가 알려 줌', DEMO_CONTEXT: '접수 화면 자동 기록', BROWSER_CAPTURED: '브라우저에서 확인',
-    DEFECT_LEDGER: '공통 오류 기준', USER_ADDED: 'FC가 추가로 알려 줌', UNKNOWN: '미확인'
+    DEFECT_LEDGER: '공통 오류 기준', USER_ADDED: 'FC가 추가로 알려 줌', PHONE_CONFIRMED: '담당자가 전화로 확인', UNKNOWN: '미확인'
   };
   var DEVICES = [['SAME', '접수하는 기기와 같아요'], ['PC', '다른 컴퓨터'], ['PHONE', '휴대폰'], ['TABLET', '태블릿'],
     ['CUSTOMER_PHONE', '고객 휴대전화'], ['OTHER', '다른 기기'], ['UNKNOWN', '아직 모르겠어요']];
