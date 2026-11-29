@@ -389,7 +389,8 @@
         return el('tr', { 'data-id': r.id, cls: st.item === r.id ? 'is-open' : null }, [
           el('td', null, [el('button', { type: 'button', cls: 'ld-open', 'data-open': r.id, 'aria-haspopup': 'dialog' }, [
             el('span', { cls: 'ld-title' }, marked(r.title, st.q)),
-            el('span', { cls: 'ld-id' }, marked(r.id, st.q).concat([r.isNew ? el('span', { cls: 'ld-tag is-new' }, ['새로 들어옴']) : null]))])]),
+            el('span', { cls: 'ld-id' }, marked(r.id, st.q).concat([r.urgent ? el('span', { cls: 'ld-tag is-warn', 'data-urgent': '' }, ['긴급']) : null,
+              r.isNew ? el('span', { cls: 'ld-tag is-new' }, ['새로 들어옴']) : null]))])]),
           el('td', { cls: 'is-nowrap' }, [r.businessLabel]),
           el('td', null, [r.impact]),
           el('td', { cls: 'is-nowrap' }, [fmtWhen(r.createdAt)]),
@@ -409,7 +410,7 @@
     var body;
     if (!consults.length) body = el('div', { cls: 'ld-card ld-empty' }, [el('p', null, ['협의 요청이 없어요'])]);
     else {
-      var head = el('tr', null, ['문의', '관련 업무', '요청한 현업', '확인할 내용', '요청 시각', '맡은 IT', '협의 결과'].map(function (h) { return el('th', { scope: 'col' }, [h]); }));
+      var head = el('tr', null, ['문의', '관련 업무', '업무 영향', '요청한 현업', '확인할 내용', '요청 시각', '맡은 IT', '협의 결과'].map(function (h) { return el('th', { scope: 'col' }, [h]); }));
       body = el('div', { cls: 'ld-card' }, [el('table', { cls: 'ld-table', 'aria-label': 'IT 협의 요청, 최신 순' }, [el('thead', null, [head]),
         el('tbody', null, consults.map(function (c) {
           return el('tr', { 'data-id': c.id, cls: st.item === c.id ? 'is-open' : null }, [
@@ -417,6 +418,7 @@
               el('span', { cls: 'ld-title' }, [c.title]),
               el('span', { cls: 'ld-id' }, [c.id, c.isNew ? el('span', { cls: 'ld-tag is-new' }, ['새로 들어옴']) : null])])]),
             el('td', { cls: 'is-nowrap' }, [c.businessLabel]),
+            el('td', null, [c.impact]),
             el('td', { cls: 'is-nowrap' }, [c.requestedBy ? c.requestedBy.name : '']),
             el('td', null, [c.questions.join(' · ')]),
             el('td', { cls: 'is-nowrap' }, [fmtWhen(c.at)]),
@@ -563,13 +565,15 @@
       : v.fallback === 'MAPPING_MISSING' ? '업무분장에 담당 그룹이 없어 공통 분류 문의함' : '';
     var other = cur && me && cur.assignee.id !== me.id;
     function ext(c) { return c ? ' · 업무용 내선 ' + c.ext + '(가상)' : ''; }
-    var card = el('div', { cls: 'pn-card' }, [el('div', { cls: 'kn-card-head' }, [el('p', { cls: 'pn-card-title' }, ['분류·담당']),
-      el('span', { cls: 'ld-tag' + (q.handling.code === 'NEW' ? ' is-warn' : '') }, [q.handling.label])]),
-      rows([['관련 업무', v.parentLabel ? v.parentLabel + (v.businessLabel && v.businessLabel !== v.parentLabel ? ' · ' + v.businessLabel : '') +
-          (v.businessCode ? ' (' + v.businessCode + ')' : '') : '업무 미확인'],
-        ['분류', how],
+    // ADR-032: 담당·연락은 보이고(Level 2), 업무 코드·분류 근거는 [분류 근거] 접힘(Level 3)
+    var basis = el('details', { cls: 'pn-details', 'data-basis': '' }, [el('summary', null, ['분류 근거']),
+      rows([['업무 코드', v.businessCode || '없음'],
         r.method === 'STAFF' ? null : ['근거', v.basis && v.basis.length ? v.basis.map(function (b) { return b.label + ' · ' + b.text; }).join(' / ') : '없음'],
         v.needs && v.needs.indexOf('BUSINESS') >= 0 ? ['추가 확인', '관련 업무(문의자 확인 또는 담당자 재분류)'] : null,
+        path ? ['전달 경로', path] : null])]);
+    var card = el('div', { cls: 'pn-card' }, [el('p', { cls: 'pn-card-title' }, ['담당·연락']),
+      rows([['관련 업무', v.parentLabel ? v.parentLabel + (v.businessLabel && v.businessLabel !== v.parentLabel ? ' · ' + v.businessLabel : '') : '업무 미확인'],
+        ['분류', how],
         path ? ['전달 경로', path] : null,
         q.report.viaPhone ? ['접수 경로', '전화로 먼저 문의 → 관리자가 대신 접수'] : null,
         ['문의함', r.inboxName],
@@ -579,6 +583,7 @@
         it ? ['IT 협의 담당', it.claimant ? it.claimant.name + ext(it.claimantContact) : it.consulted ? '아직 맡은 사람 없음' : '협의 요청 전'] : null]),
       other ? el('p', { cls: 'ld-meta', role: 'status' }, [cur.assignee.name + '이 담당하고 있어요. 담당을 바꾸려면 담당자가 다른 문의함으로 보내요.']) : null,
       claimNote ? el('p', { cls: 'pn-err', role: 'alert' }, [claimNote]) : null,
+      basis,
       q.routes.length > 1 ? el('details', { cls: 'pn-details' }, [el('summary', null, ['분류 이력 ' + q.routes.length + '건']),
         rows(q.routes.map(function (x) {
           var why = x.method === 'STAFF' ? '재분류 · ' + (meta ? pairText(meta.rerouteReasons, x.reasonCode) : '') + ' · ' + userName(x.actorId) : '규칙으로 분류';
@@ -615,10 +620,11 @@
     return card;
   }
   function addedCard(q) {
-    var added = q.facts.filter(function (f) { return f.source === 'USER_ADDED'; });
+    // ADR-032 D6: FC가 추가로 알려 준 값과 담당자가 전화로 확인한 값
+    var added = q.facts.filter(function (f) { return f.source === 'USER_ADDED' || f.source === 'PHONE_CONFIRMED'; });
     if (!added.length) return null;
-    return el('div', { cls: 'pn-card', 'data-added': '' }, [el('p', { cls: 'pn-card-title' }, ['FC가 추가로 알려 준 정보']),
-      rows(added.map(function (f) { return [f.label, [f.valueLabel, srcOf('USER_ADDED'), el('span', { cls: 'pn-src' }, [' · ' + fmtWhen(f.at)])]]; }))]);
+    return el('div', { cls: 'pn-card', 'data-added': '' }, [el('p', { cls: 'pn-card-title' }, ['나중에 확인한 정보']),
+      rows(added.map(function (f) { return [f.label, [f.valueLabel, srcOf(f.source), el('span', { cls: 'pn-src' }, [' · ' + fmtWhen(f.at)])]]; }))]);
   }
   function unknownCard(q) {
     return el('div', { cls: 'pn-card', 'data-unknowns': '' }, [el('p', { cls: 'pn-card-title' }, ['추가 확인이 필요한 정보']),
@@ -633,42 +639,128 @@
         ['접수 방식', r.origin === 'ASSISTANT' ? 'AI 문의에서 이어서 접수' : r.kind === 'ME_TOO' ? '같은 오류로 간편 알리기' : '일반 접수']].concat(list)),
       el('p', { cls: 'ld-meta' }, ['상담 대화 원문은 저장하지 않아요. 위 값은 문의자가 고른 코드와 가린 문장이에요.'])]);
   }
+  /* ---- ADR-032 넓은 2열 상세: 고정 요약 → 왼쪽 "어떤 문제인가요" / 오른쪽 "어떻게 대응할까요" → 접힘(Level 3) ---- */
+  var EXPECT = { CANNOT_INPUT: '입력란에 값을 입력할 수 있어요', NOT_SHOWN: '내용이 화면에 보여요', CANNOT_PROCEED: '다음 단계로 넘어가요',
+    WRONG_SCREEN: '요청한 화면이 열려요', SLOW: '결과가 바로 나와요', WRONG_INPUT: '누른 글자 그대로 입력돼요' };
+  var EXPECT_KEYPAD = { NO_KEYPAD: '숫자 키패드가 나타나 입력할 수 있어요', NO_INPUT: '키패드로 숫자를 입력할 수 있어요' };
+  function lastFact(q, key) {
+    var list = q.facts.filter(function (f) { return f.key === key && f.value !== 'UNKNOWN'; });
+    return list[list.length - 1] || null;
+  }
+  function envLine(q) {
+    var parts = ['DEVICE', 'DEVICE_OS', 'URL_PATH'].map(function (k) { var f = lastFact(q, k); return f ? f.valueLabel : ''; }).filter(Boolean);
+    return parts.length ? parts.join(' · ') : '미확인';
+  }
+  function topSummary(q) {
+    var c = q.core, who = q.reporter ? q.reporter.name + ' · ' + q.reporter.branchName : '';
+    var cur = q.assignment;
+    var box = el('div', { cls: 'pn-card ld-sum', 'data-core': '' }, [el('h3', { tabindex: '-1' }, [c.title]),
+      el('p', { cls: 'ld-sum-meta' }, [el('b', null, [c.business]), ' · ' + c.impact + ' ', el('span', { cls: 'ld-tag' + (q.handling.code === 'NEW' ? ' is-warn' : '') }, [q.handling.label])]),
+      el('p', { cls: 'ld-meta' }, ['문의번호 ' + q.id + ' · 접수 ' + fmtWhen(q.report.createdAt) + (who ? ' · ' + who : '') +
+        (q.submittedBy && q.reporter && q.submittedBy.id !== q.reporter.id ? ' · ' + q.submittedBy.name + ' 대신 문의' : '') +
+        ' · 담당 ' + (cur ? cur.assignee.name : '아직 없음')])]);
+    return box;
+  }
+  /* 왼쪽: 어떤 문제인가요 (현업·IT 같은 줄, IT는 정상/실제 동작을 더한다) */
+  function problemCol(q, forIt) {
+    var c = q.core, keypad = lastFact(q, 'KEYPAD_SYMPTOM'), screen = lastFact(q, 'SCREEN');
+    var expect = keypad && EXPECT_KEYPAD[keypad.value] || EXPECT[q.report.symptom] || '';
+    var col = el('section', { cls: 'ld-col', 'aria-label': forIt ? '오류 재현 정보' : '어떤 문제인가요' }, [
+      el('h4', null, [forIt ? '오류 재현 정보' : '어떤 문제인가요']),
+      el('div', { cls: 'pn-card', 'data-problem': '' }, [rows([['관련 업무', c.business],
+        forIt ? ['발생 화면', screen ? [screen.valueLabel, srcOf(screen.source)] : '미확인'] : null,
+        ['발생 단계', c.step ? [c.step.text, srcOf(c.step.source)] : '미확인'],
+        forIt ? ['정상 동작', expect ? [expect, el('span', { cls: 'pn-src' }, [' · 증상에서 정리'])] : '미확인'] : null,
+        [forIt ? '실제 동작' : '실제 증상', [c.symptom.text, srcOf(c.symptom.source)]],
+        ['업무 영향', c.impact],
+        ['발생 환경', [envLine(q), el('span', { cls: 'pn-src' }, [' · 오류가 난 곳(접수한 PC 아님)'])]]])]),
+      addedCard(q), unknownCard(q)]);
+    return col;
+  }
+  /* IT 상단: 무엇을 확인해 달라는 요청인가 */
+  function consultCard(q) {
+    var c = q.actions.filter(function (a) { return a.type === 'IT_CONSULT'; }).pop();
+    if (!c) return null;
+    var known = q.facts.filter(function (f) { return f.value !== 'UNKNOWN'; }).slice(-4).map(function (f) { return f.label + ' ' + f.valueLabel; });
+    var none = q.facts.some(function (f) { return f.key === 'WORKAROUND' && f.value === 'NONE'; }) || /진행 어려움/.test(q.core.impact);
+    var card = el('div', { cls: 'pn-card ld-consult', 'data-consult-request': '' }, [el('p', { cls: 'pn-card-title' }, ['현업 협의 요청']),
+      rows([['요청', (c.actor ? c.actor.name : '') + ' · ' + q.routing.inboxName + ' · ' + fmtWhen(c.at)],
+        ['요청 목적', c.labels.join(' · ') + '이 필요해요'],
+        ['현업 확인 사항', known.length ? known.join(' / ') : '없음'],
+        ['업무 영향', q.core.impact + (none ? ' · 확인된 임시조치 없음' : '')],
+        c.itGroupName ? ['IT 담당 그룹', c.itGroupName] : null])]);
+    return card;
+  }
   function paintReportPanel(st) {
     var q = inquiry, body = $('ld-body'), foot = $('ld-foot'), me = viewer(st);
     $('ld-panel-title').textContent = '문의 상세';
     body.innerHTML = ''; foot.innerHTML = '';
+    foot.removeAttribute('data-handle');
+    $('ledger-panel').classList.toggle('ld-wide', !!(q && !q.forbidden));
     if (!q || q.forbidden) {
       body.appendChild(el('h3', { tabindex: '-1' }, ['볼 수 있는 문의가 아니에요']));
       body.appendChild(el('p', { cls: 'pn-lead' }, ['맡은 문의함의 문의나 협의 요청된 문의만 볼 수 있어요.']));
       foot.appendChild(btn('pn-btn', '목록으로', 'panel-close'));
       return true;
     }
-    var r = unlinkedReport(st.item) || {};
+    var r = unlinkedReport(st.item) || {}, forIt = st.role === 'IT';
     var warn = st.llm === 'fail' ? el('div', { cls: 'pn-note pn-warn' }, [icon('i-warn'), el('div', null, [el('b', null, ['AI 추천을 받지 못했어요']),
       '같은 업무·같은 문제 유형으로 찾은 공통 오류를 보여 드려요. 담당자가 확인하고 골라 주세요.'])]) : null;
-    [coreCard(q), routeCard(q, me), handleCard(q), actionsCard(q),
-      el('h4', null, ['① 문의자와 발생 환경']),
-      r.id ? reporterCard(r) : null, r.id ? factsCard(r) : null, addedCard(q),
-      r.diagnostics ? diagnosticDetails(r.diagnostics) : null,
-      r.hasAttachment ? attachmentDetails(r, st) : null,
-      r.id ? draftSummaryCard(r) : null,
-      el('h4', null, ['② 관련 오류와 기존 조치']),
-      warn || aiNote(),
-      aiCard(r, st),
+    var respond = el('section', { cls: 'ld-col', 'aria-label': '어떻게 대응할까요' }, [
+      el('h4', null, ['어떻게 대응할까요']),
+      warn || aiNote(), aiCard(r, st),
       el('p', { cls: 'pn-help' }, [icon('i-info'), el('span', null, [ruleOutcome()
-        ? '규칙 후보는 업무·증상·발생 조건 코드와 시도한 조치만 비교해요. 문의 문장·고객번호·보낸 사람은 쓰지 않아요.'
-        : 'AI에게는 가린 문의 문장과 업무·문제 유형, 공통 오류 제목·우회법만 보내요. 고객번호와 보낸 사람은 보내지 않아요.'])]),
-      handlingCard(r),
-      el('h4', null, ['③ 추가 확인이 필요한 정보']),
-      unknownCard(q),
-      r.id ? traceCard(r) : null,
-      r.id ? originalDetails(r) : null
+        ? '규칙 후보는 업무·증상·발생 조건 코드와 시도한 조치만 비교해요. 같은 원인으로 확정한 것이 아니에요.'
+        : 'AI 후보는 같은 원인으로 확정한 것이 아니에요. 담당자가 비교해 연결해요.'])]),
+      routeCard(q, me)].filter(Boolean));
+    function more(key, title, kids) {
+      kids = kids.filter(Boolean);
+      return kids.length ? el('details', { cls: 'pn-details ld-more', 'data-more': key }, [el('summary', null, [title])].concat(kids)) : null;
+    }
+    [topSummary(q), forIt ? consultCard(q) : null,
+      el('div', { cls: 'ld-grid' }, [problemCol(q, forIt), respond]),
+      // Level 3: 펼쳐서 본다
+      more('history', '대응 기록 ' + q.actions.length + '건', [actionsCard(q)]),
+      more('reporter', '문의자와 발생 환경 상세', [r.id ? reporterCard(r) : null, r.id ? factsCard(r) : null,
+        r.diagnostics ? diagnosticDetails(r.diagnostics) : null, r.hasAttachment ? attachmentDetails(r, st) : null, r.id ? draftSummaryCard(r) : null]),
+      more('trace', '로그 추적 단서·원본 문의', [handlingCard(r), r.id ? traceCard(r) : null, r.id ? originalDetails(r) : null])
     ].forEach(function (n) { if (n) body.appendChild(n); });
-    if (q.can.claim) foot.appendChild(btn('pn-btn', '담당하기', 'claim'));
-    else if (q.can.itClaim) foot.appendChild(btn('pn-btn', '협의 맡기', 'it-claim'));   // ADR-031 결정 5: IT 협의 인수
-    else if (q.can.act || q.can.reply) foot.appendChild(btn('pn-btn', [icon('i-link'), '관련 오류 연결'], 'link-pick', { 'aria-haspopup': 'dialog' }));
-    else foot.appendChild(btn('pn-btn', '목록으로', 'panel-close'));   // 다른 담당자의 문의: 볼 수만 있다
+    footActions(q, foot);
     return true;
+  }
+  /* ADR-032 결정 2: 지금 상태의 주 행동 하나 + 보조 둘까지, 나머지는 [더 보기] */
+  function footActions(q, foot) {
+    var can = q.can, main = null, side = [], extra = [];
+    if (can.claim) main = ['claim', '담당하기'];
+    else if (can.itClaim) main = ['it-claim', '협의 맡기'];
+    else if (can.act) { main = ['result', '대응 결과 기록']; side = [['info', '추가 정보 요청'], ['consult', 'IT 협의 요청']];
+      extra = [['link-pick', '관련 오류 연결'], ['itgs', 'ITGS 요청 초안']]; }
+    else if (can.reply) { main = ['reply', '협의 결과 기록']; side = [['link-pick', '관련 오류 연결'], ['itgs', 'ITGS 요청 초안']]; }
+    if (can.reroute) extra.unshift(['reroute', '다른 문의함으로']);
+    if (!main && !extra.length) { foot.appendChild(btn('pn-btn', '목록으로', 'panel-close')); return; }
+    foot.setAttribute('data-handle', '');
+    if (extra.length) {
+      var menu = el('div', { cls: 'ld-more-menu', id: 'ld-more-menu', hidden: true, role: 'group', 'aria-label': '다른 대응' },
+        extra.map(function (x) { return btn('pn-btn-2', x[1], x[0], { 'aria-haspopup': 'dialog' }); }));
+      foot.appendChild(el('div', { cls: 'ld-more-wrap' }, [btn('pn-btn-2', '더 보기', 'more', { 'aria-expanded': 'false', 'aria-controls': 'ld-more-menu' }), menu]));
+    }
+    side.forEach(function (x) { foot.appendChild(btn('pn-btn-2', x[1], x[0], { 'aria-haspopup': 'dialog' })); });
+    if (main) foot.appendChild(btn('pn-btn', main[0] === 'link-pick' ? [icon('i-link'), main[1]] : main[1], main[0],
+      main[0] === 'claim' || main[0] === 'it-claim' ? {} : { 'aria-haspopup': 'dialog' }));
+  }
+  /* [대응 결과 기록]: 한 대화상자에서 대응 종류를 고르면 그 종류에 필요한 칸만 이어서 */
+  function resultDialog(foot) {
+    $('ld-dlg-title').textContent = '대응 결과 기록';
+    foot.appendChild(btn('pn-btn-2', '취소', 'close-dialog'));
+    var kinds = [['guide', '대응 방법 안내', '승인·공개된 임시 방법을 문의자에게 안내해요'],
+      ['resolve', '자체 해결', '처리한 결과를 정해진 문구로 문의자에게 알려요'],
+      ['phone', '전화 대응', '통화로 확인한 내용을 이 문의에 남겨요(통화 내용은 저장 안 함)']];
+    return { steps: [['pick', '대응 결과 기록']], at: 0, view: [el('h3', { tabindex: '-1' }, ['어떤 대응을 했나요?']),
+      el('p', { cls: 'pn-lead' }, ['고른 대응에 필요한 내용만 이어서 기록해요. IT 협의가 필요하면 [IT 협의 요청]을 써요.']),
+      el('ul', { cls: 'pn-choices ld-one', role: 'group', 'aria-label': '대응 종류' }, kinds.map(function (k) {
+        return el('li', null, [el('button', { type: 'button', cls: 'pn-choice', 'data-act': k[0] }, [el('span', null, [k[1]]),
+          el('span', { cls: 'ld-choice-sub' }, [k[2]])])]);
+      }))] };
   }
 
   function diagnosticDetails(diagnostics) {
@@ -1262,7 +1354,7 @@
   function syncAct(st) {
     var key = st.dialog + '|' + st.item;
     if (actDraft.key !== key) {
-      actDraft = { key: key, codes: [], guideDefectId: '', inboxId: '', itGroupId: inquiry && inquiry.it ? inquiry.it.groupId : '', phoneKind: '',
+      actDraft = { key: key, codes: [], guideDefectId: '', inboxId: '', itGroupId: inquiry && inquiry.it ? inquiry.it.groupId : '', phoneKind: '', answers: {},
         requestId: window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : Date.now() + '-' + Math.random() };
       actPreview = null; actError = '';
     }
@@ -1270,7 +1362,8 @@
   function actRequest(st) {
     return { type: ACTIONS[st.dialog], codes: st.dialog === 'phone' ? [actDraft.phoneKind].concat(actDraft.codes) : actDraft.codes.slice(),
       guideDefectId: actDraft.guideDefectId, inboxId: actDraft.inboxId,
-      itGroupId: st.dialog === 'consult' ? actDraft.itGroupId : '', requestId: actDraft.requestId };
+      itGroupId: st.dialog === 'consult' ? actDraft.itGroupId : '', answers: st.dialog === 'phone' ? Object.assign({}, actDraft.answers) : null,
+      requestId: actDraft.requestId };
   }
   function chipList(label, pairs, multi) {
     return el('ul', { cls: 'pn-chips', role: 'group', 'aria-label': label }, pairs.map(function (p) {
@@ -1308,8 +1401,10 @@
           return el('li', null, [btn('pn-chip', g.name + (q.it && g.id === q.it.groupId ? ' · 업무분장' : ''), 'act-itgroup',
             { 'data-itgroup': g.id, 'aria-pressed': String(actDraft.itGroupId === g.id) })]);
         })),
-        el('div', { cls: 'pn-card' }, [rows([['업무 영향', q.core.impact],
-          ['확인된 정보', q.facts.length ? q.facts.length + '개' : '없음'],
+        // ADR-032: IT에 그대로 전달되는 내용(다시 적지 않음)
+        el('div', { cls: 'pn-card', 'data-consult-preview': '' }, [el('p', { cls: 'pn-card-title' }, ['IT에 전달되는 내용']), rows([
+          ['관련 업무', q.core.business], ['실제 증상', q.core.symptom.text], ['업무 영향', q.core.impact],
+          ['확인된 정보', q.facts.filter(function (f) { return f.value !== 'UNKNOWN'; }).map(function (f) { return f.label + ' ' + f.valueLabel; }).join(' · ') || '없음'],
           ['미확인 사항', q.unknowns.map(function (u) { return u.label; }).join(', ') || '없음']])]));
     } else if (kind === 'reply') {
       view.push(el('h3', { tabindex: '-1' }, ['협의 결과를 골라 주세요']),
@@ -1335,8 +1430,16 @@
           return el('li', null, [btn('pn-chip', p[1], 'act-phonekind', { 'data-phonekind': p[0], 'aria-pressed': String(actDraft.phoneKind === p[0]) })]);
         })),
         el('p', { cls: 'pn-card-title' }, ['통화로 확인한 것 (선택)']),
-        chipList('통화로 확인한 것', meta.phoneChecks || [], true),
-        el('p', { cls: 'ld-meta' }, ['추가로 들은 발생 조건은 [추가 정보 요청]이나 문의자의 답으로 남겨요.']));
+        chipList('통화로 확인한 것', meta.phoneChecks || [], true));
+      // ADR-032 D6: 아직 미확인인 항목을 통화로 확인했으면 값을 골라 문의 정보로 남긴다(출처 "담당자가 전화로 확인")
+      (meta.infoItems || []).filter(function (x) { return q.unknowns.some(function (u) { return u.key === x.key; }); }).forEach(function (x) {
+        view.push(el('p', { cls: 'pn-card-title' }, [x.label + ' (통화로 확인했으면)']),
+          el('ul', { cls: 'pn-chips', role: 'group', 'aria-label': x.label }, x.choices.filter(function (c) { return c[0] !== 'UNKNOWN'; }).map(function (c) {
+            return el('li', null, [btn('pn-chip', c[1], 'act-phone-answer', { 'data-phone-key': x.key, 'data-phone-val': c[0],
+              'aria-pressed': String(actDraft.answers[x.key] === c[0]) })]);
+          })));
+      });
+      view.push(el('p', { cls: 'ld-meta' }, ['고른 값은 이 문의의 정보로 붙어 IT 협의·ITGS 초안에 그대로 쓰여요. 통화 내용 원문은 저장하지 않아요.']));
     }
     if (actError) view.push(el('p', { cls: 'pn-err', role: 'alert' }, [actError]));
     return view;
@@ -1399,7 +1502,8 @@
       : st.dialog === 'link' && linkReport(st) ? 'link'
       // 기록 뒤 끝 화면은 권한이 바뀌어도(재분류로 문의함이 바뀜) 보여 준다
       : ACTIONS[st.dialog] && inquiry && ((st.dstep === 'done' && actPreview) || (!inquiry.forbidden && actionAllowed(st.dialog))) ? 'action'
-      : st.dialog === 'itgs' && inquiry && !inquiry.forbidden && (inquiry.can.act || inquiry.can.reply) ? 'itgs' : '';
+      : st.dialog === 'itgs' && inquiry && !inquiry.forbidden && (inquiry.can.act || inquiry.can.reply) ? 'itgs'
+      : st.dialog === 'result' && inquiry && !inquiry.forbidden && inquiry.can.act ? 'result' : '';
     $('ledger-dialog').hidden = !kind;
     $('ld-dlg-scrim').hidden = !kind;
     if (!kind) return false;
@@ -1433,8 +1537,8 @@
         foot.appendChild(at > 0 ? btn('pn-btn-2', '이전', 'prev') : btn('pn-btn-2', '취소', 'close-dialog'));
         foot.appendChild(btn('pn-btn', step === 'preview' ? '확정' : '다음', step === 'preview' ? 'confirm' : 'next', { 'data-step': step }));
       }
-    } else if (kind === 'action' || kind === 'itgs') {
-      var built = kind === 'action' ? actionDialog(st, foot) : itgsDialog(foot);
+    } else if (kind === 'action' || kind === 'itgs' || kind === 'result') {
+      var built = kind === 'action' ? actionDialog(st, foot) : kind === 'result' ? resultDialog(foot) : itgsDialog(foot);
       steps = built.steps; at = built.at; view = built.view;
     } else {
       $('ld-dlg-title').textContent = '관련 오류 연결';
@@ -1625,7 +1729,12 @@
     var b = t.closest('[data-act]');
     if (!b) return;
     var act = b.getAttribute('data-act'), st = read();
-    if (ACTIONS[act] || act === 'itgs') { opener = b; itgsCache = null; go({ dialog: act, dstep: '', err: '' }); return; }
+    if (ACTIONS[act] || act === 'itgs' || act === 'result') { opener = b; itgsCache = null; go({ dialog: act, dstep: '', err: '' }); return; }
+    if (act === 'more') {
+      var open = b.getAttribute('aria-expanded') !== 'true', menu = $('ld-more-menu');
+      b.setAttribute('aria-expanded', String(open)); if (menu) { menu.hidden = !open; if (open) menu.querySelector('button').focus(); }
+      return;
+    }
     if (act === 'reset') go({ status: '', grade: '', type: '' });
     else if (act === 'box-clear') go({ filter: '' });
     else if (act === 'panel-close') closePanel();
@@ -1638,6 +1747,13 @@
         unlinkedFor = null;
         return render();
       }).then(function () { var h = $('ld-foot').querySelector('.pn-btn') || $('ld-body').querySelector('h3'); if (h) h.focus(); });
+    }
+    else if (act === 'act-phone-answer') {
+      var pk2 = b.getAttribute('data-phone-key'), pv = b.getAttribute('data-phone-val');
+      if (actDraft.answers[pk2] === pv) delete actDraft.answers[pk2]; else actDraft.answers[pk2] = pv;
+      paintDialog(st);
+      var again2 = document.querySelector('[data-phone-key="' + pk2 + '"][data-phone-val="' + pv + '"]');
+      if (again2) again2.focus();
     }
     else if (act === 'act-phonekind') {
       actDraft.phoneKind = b.getAttribute('data-phonekind'); actError = '';

@@ -641,7 +641,7 @@
       var word = norm(opt.q);
       var items = all.filter(function (x) {
         return (!opt.filter || x.filters.indexOf(opt.filter) >= 0) && (!word || has(x.id, word) || has(x.title, word));
-      }).sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
+      }).sort(function (a, b) { return a.urgent !== b.urgent ? (a.urgent ? -1 : 1) : a.createdAt < b.createdAt ? 1 : -1; });   // ADR-032: 긴급 먼저
       return ok({ items: items, counts: counts, total: all.length, fresh: all.filter(function (x) { return x.isNew; }).length,
         inboxes: (me.inboxIds || []).map(inboxOf).filter(Boolean) });
     },
@@ -1705,7 +1705,9 @@
     return { id: r.id, kind: r.kind, title: titleOf(r), businessLabel: parentLabel(route.parentCode, r.business),
       inboxId: route.inboxId, inboxName: (inboxOf(route.inboxId) || {}).name || '', impact: impactOf(r, route),
       createdAt: r.createdAt, handling: h, assignee: cur ? userBrief(cur.assigneeId) : null, filters: filters,
-      isNew: h.code === 'NEW' && !((state.views[r.id] || {})[me.id]) && (!seen || Date.parse(r.createdAt) > Date.parse(seen)) };
+      isNew: h.code === 'NEW' && !((state.views[r.id] || {})[me.id]) && (!seen || Date.parse(r.createdAt) > Date.parse(seen)),
+      // ADR-032: 업무를 이어가기 어렵거나 고객 상담·마감 중인 문의(처리 완료는 제외)
+      urgent: h.code !== 'SELF_RESOLVED' && /진행 어려움|고객 상담 중|오늘 처리 마감/.test(impactOf(r, route)) };
   }
   /* 문의 사실: 값마다 출처. 문의자의 추가 정보 답(USER_ADDED)은 앞선 값을 지우지 않고 덧붙는다 */
   function factsOf(r, state) {
